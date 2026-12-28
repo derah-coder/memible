@@ -1,4 +1,5 @@
 import { ArrowRight } from "lucide-react";
+import type { MouseEvent } from "react";
 import { Speaker } from "./icons";
 import type { PracticeControls } from "@/hooks/use-practice";
 import { canListen } from "@/lib/listener";
@@ -24,6 +25,9 @@ export function panelHeight(state: Practice, result: Result): number {
       return 108;
   }
 }
+
+/** A tap normally takes the cursor out of the box, and the keyboard closes. */
+const keepKeyboard = (event: MouseEvent) => event.preventDefault();
 
 type Props = {
   practice: PracticeControls;
@@ -60,7 +64,12 @@ function Controls({ practice, result, last, onNext }: Props) {
     </button>
   );
   const showNext = (
-    <button type="button" className="panel-white" onClick={practice.hint}>
+    <button
+      type="button"
+      className="panel-white"
+      onMouseDown={keepKeyboard}
+      onClick={practice.hint}
+    >
       Show next word
     </button>
   );
@@ -187,7 +196,7 @@ function Controls({ practice, result, last, onNext }: Props) {
               value={state.typed}
               onChange={(event) => practice.typed(event.target.value)}
             />
-            <button type="submit" aria-label="Check this word">
+            <button type="submit" aria-label="Check this word" onMouseDown={keepKeyboard}>
               <ArrowRight size={22} strokeWidth={2.8} />
             </button>
           </div>

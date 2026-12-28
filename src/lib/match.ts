@@ -10,6 +10,15 @@ export type Match = {
   reached: number;
   /** The last word was said. */
   finished: boolean;
+  /** They seem to have ended the verse with other words than its own. */
+  endedElse: boolean;
+};
+
+type Options = {
+  /** Words already done another way, so they needn't be heard. */
+  done?: number[] | undefined;
+  /** They are finished, so whatever was not heard was left out. */
+  over?: boolean;
 };
 
 /** Words that sound the same, so the phone can't tell them apart. */
@@ -153,12 +162,19 @@ function difference(heard: string, wanted: string): number {
   return 1;
 }
 
-const EXTRA = 0.6;
+const EXTRA = 0.8;
 const SKIP = 1;
+const SKIP_DONE = 0.01;
+/** How close to the end other words can be taken for the ending. */
+const ENDING = 0.25;
 type Step = "both" | "extra" | "skip";
 const WORST: HeardState[] = ["said", "close", "changed", "missed", "waiting"];
 
-export function matchSpeech(heardText: string, verse: string[]): Match {
+export function matchSpeech(
+  heardText: string,
+  verse: string[],
+  { done = [], over = false }: Options = {},
+): Match {
   const wanted: string[] = [];
   const owner: number[] = [];
   verse.forEach((word, i) =>
@@ -168,6 +184,8 @@ export function matchSpeech(heardText: string, verse: string[]): Match {
     }),
   );
   const heard = spokenWords(heardText);
+  const isDone = (j: number) => done.includes(owner[j] ?? -1);
+  const skipCost = (j: number) => (isDone(j) ? SKIP_DONE : SKIP);
   const cost: number[][] = [];
   const from: Step[][] = [];
   for (let i = 0; i <= heard.length; i++) {
@@ -175,13 +193,13 @@ export function matchSpeech(heardText: string, verse: string[]): Match {
     const steps: Step[] = ["extra"];
     for (let j = 1; j <= wanted.length; j++) {
       if (i === 0) {
-        costs[j] = j * SKIP;
+        costs[j] = (costs[j - 1] ?? 0) + skipCost(j - 1);
         steps[j] = "skip";
         continue;
       }
       const above = cost[i - 1] ?? [];
       const both = (above[j - 1] ?? 0) + difference(heard[i - 1] ?? "", wanted[j - 1] ?? "");
-      const skip = (costs[j - 1] ?? 0) + SKIP;
+      const skip = (costs[j - 1] ?? 0) + skipCost(j - 1);
       const extra = (above[j] ?? 0) + EXTRA;
       costs[j] = Math.min(both, skip, extra);
       steps[j] = both <= skip && both <= extra ? "both" : extra <= skip ? "extra" : "skip";
@@ -192,14 +210,15 @@ export function matchSpeech(heardText: string, verse: string[]): Match {
 
   // The verse may not be finished, so find the place that fits what was heard best.
   const last = cost[heard.length] ?? [];
-  let end = 0;
-  for (let j = 1; j <= wanted.length; j++) {
+  let end = over ? wanted.length : 0;
+  for (let j = 1; j <= wanted.length && !over; j++) {
     if ((last[j] ?? 0) < (last[end] ?? 0) - 1e-9) end = j;
   }
   const parts = wanted.map((_, j) => ({
-    state: (j < end ? "missed" : "waiting") as HeardState,
+    state: (j >= end ? "waiting" : isDone(j) ? "said" : "missed") as HeardState,
     heard: "",
   }));
+  let after = 0; // Words heard since the last one that fits.
   for (let i = heard.length, j = end; i > 0 || j > 0;) {
     const step = from[i]?.[j];
     if (step === "both") {
@@ -210,8 +229,10 @@ export function matchSpeech(heardText: string, verse: string[]): Match {
       };
       i--;
       j--;
-    } else if (step === "extra") i--;
-    else j--;
+    } else if (step === "extra") {
+      if (j === end) after++;
+      i--;
+    } else j--;
   }
 
   const words = verse.map((word, i): HeardWord => {
@@ -230,9 +251,12 @@ export function matchSpeech(heardText: string, verse: string[]): Match {
     };
   });
   const final = words[words.length - 1]?.state;
+  const left = words.filter(({ state }) => state === "waiting").length;
   return {
     words,
     reached: words.filter((word) => word.state !== "waiting").length,
     finished: final !== undefined && final !== "waiting" && final !== "missed",
+    endedElse:
+      left > 0 && left <= Math.max(2, verse.length * ENDING) && after > 0 && after >= left - 1,
   };
 }

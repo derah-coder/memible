@@ -90,6 +90,33 @@ describe("Bundles", () => {
   it("adds nothing twice", () => {
     expect(addVerses(added.progress, psalm(1, 2), first).count).toBe(0);
   });
+  describe("a finished passage", () => {
+    let done = added.progress;
+    for (let day = 0; day < 40 && done.verses.length > 1; day++) done = sayAll(done, day);
+
+    it("already has all of its verses", () => {
+      expect(addVerses(done, psalm(1, 2, 3), on(50)).count).toBe(0);
+      const more = addVerses(done, psalm(1, 2, 3, 4, 5), on(50), { name: "Psalm 100" });
+      expect(more.count).toBe(2);
+      expect(more.progress.bundles[0]?.verseIds).toEqual(["PSA.100.4", "PSA.100.5"]);
+      expect(more.progress.bundles[0]?.name).toBe("Psalm 100:4–5");
+    });
+    it("comes back as one card when it was removed", () => {
+      const gone = removeVerse(done, "PSA.100.1-3");
+      const back = addVerses(gone, psalm(1, 2, 3), on(50), { name: "Psalm 100" });
+      expect(back.count).toBe(3);
+      expect(back.progress.verses.map(({ id, said }) => [id, said])).toEqual([["PSA.100.1-3", 3]]);
+      expect(back.progress.removed).toEqual([]);
+      expect(back.progress.bundles).toEqual([]);
+    });
+  });
+  it("names the finished card after the verses that are left", () => {
+    let progress = removeVerse(added.progress, "PSA.100.3");
+    for (let day = 0; day < 40 && progress.verses.length > 1; day++) {
+      progress = sayAll(progress, day);
+    }
+    expect(progress.verses[0]?.reference).toBe("Psalm 100:1–2");
+  });
 });
 
 describe("Old verses", () => {
@@ -108,7 +135,61 @@ describe("Old verses", () => {
   });
 });
 
+/** Opens the app every day, says whatever is there, and notes the days each time. */
+function live(progress: Progress, days: number) {
+  const said: number[] = [];
+  for (let day = 0; day < days; day++) {
+    progress = startDay(progress, on(day));
+    if (progress.welcome?.day === dayKey(on(day))) throw new Error(`Welcomed back on day ${day}`);
+    if (todaysCards(progress, on(day)).length > 0) said.push(day);
+    progress = sayAll(progress, day);
+  }
+  return { progress, said };
+}
+
+describe("The return days, for someone who never misses", () => {
+  it("take one verse all the way to once a year", () => {
+    const one = addVerses(newProgress(), [single("JHN.3.16")], first).progress;
+    const { said, progress } = live(one, 1100);
+    const waits = said.slice(1).map((day, i) => day - (said[i] ?? 0));
+    expect(waits.slice(0, 4)).toEqual([1, 3, 7, 21]);
+    expect(Math.round((waits[4] ?? 0) / 30.4)).toBe(2);
+    expect(Math.round((waits[5] ?? 0) / 30.4)).toBe(6);
+    expect(waits.slice(6).map((days) => Math.floor(days / 365))).toEqual([1, 1]);
+    expect(progress.verses[0]?.step).toBeGreaterThanOrEqual(6);
+  });
+  it("move an old verse and a finished passage on too", () => {
+    const old = addVerses(newProgress(), [single("JHN.3.16")], first, { old: true }).progress;
+    expect(live(old, 400).progress.verses[0]?.step).toBeGreaterThanOrEqual(5);
+    const bundle = addVerses(newProgress(), psalm(1, 2), first, { name: "Psalm 100" }).progress;
+    expect(live(bundle, 500).progress.verses.map(({ step }) => step >= 5)).toEqual([true]);
+  });
+});
+
 describe("Coming and going", () => {
+  it("only calls it a break when a card has waited two weeks", () => {
+    const one = sayAll(addVerses(newProgress(), [single("JHN.3.16")], first).progress, 0);
+    expect(startDay(one, on(14)).welcome).toBeUndefined(); // It was due on day 1.
+    expect(startDay(one, on(15)).welcome?.ids).toEqual(["JHN.3.16"]);
+  });
+  it("still brings back one old verse a day after time away", () => {
+    const ids = Array.from({ length: 12 }, (_, i) => single(`JHN.1.${i + 1}`));
+    const { progress } = addVerses(newProgress(), ids, first, { old: true });
+    for (const start of [progress, sayAll(progress, 0)]) {
+      let next = start;
+      const left = start.verses.filter((verse) => verse.lastSaid === "").length;
+      for (let day = 7; day < 7 + left; day++) {
+        next = startDay(next, on(day));
+        expect(
+          todaysCards(next, on(day)).filter((v) => v.lastSaid === ""),
+          `day ${day}`,
+        ).toHaveLength(1);
+        expect(startDay(next, on(day))).toBe(next);
+        next = sayAll(next, day);
+      }
+      expect(next.verses.every((verse) => verse.lastSaid !== "")).toBe(true);
+    }
+  });
   it("makes the first day after a long break a short and easier one", () => {
     const progress = startDay(newProgress(demoVerses(first)), on(40));
     const today = todaysCards(progress, on(40));

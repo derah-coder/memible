@@ -11,6 +11,13 @@ export function placeOf(id: string): Place {
   return { book, chapter: Number(chapter), verse: Number.parseInt(verse, 10) };
 }
 
+/** Every verse on a card: five for "PSA.100.1-5", otherwise just the one. */
+export function versesIn(id: string): string[] {
+  const [book, chapter, range = ""] = id.split(".");
+  const [from = 1, to = from] = range.split("-").map(Number);
+  return Array.from({ length: to - from + 1 }, (_, i) => `${book}.${chapter}.${from + i}`);
+}
+
 function bookName(code: string): string {
   if (code === "PSA") return "Psalm";
   return books.find((book) => book.code === code)?.name ?? code;

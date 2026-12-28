@@ -70,7 +70,7 @@ export const topics: Topic[] = [
   topic(
     "loss",
     "Losing someone",
-    /died|death|dying|funeral|grie[fv]|passed away|miscarr|mourn|\blos(t|ing|s)\b|widow|heartbr/i,
+    /died|death|dying|funeral|grie[fv]|passed away|miscarr|mourn|\blos(t|ing|s)\b|widow|heartbr|divorc|break.?up|broke up|broken heart|relationship/i,
     "PSA.34.18 JHN.14.27 PSA.23.4 PSA.147.3 MAT.5.4 REV.21.4 LAM.3.22 PSA.46.1",
   ),
   topic(
@@ -173,11 +173,22 @@ export const ideas = [
   { id: "temper", label: "Losing my temper" },
 ];
 
+/** Ways people say it. A few harmless sentences match too, and that is the safer mistake. */
+const DANGER = [
+  "suicid|unalive|overdos|self.?harm",
+  "kill(ing)? (myself|me)\\b|(hurt|harm|cut|starv)(ing|t?ing)? myself",
+  "end(ing)? (my (own )?life|it all|everything)|tak(e|ing) my (own )?life",
+  "(want|wanting|wanna|ready|going|wish i could)( to)? die\\b|rather (die|be dead)|better off dead",
+  "wish(ed)? (that )?i (was|were|wasn.?t|weren.?t|had never been|was never) (dead|gone|alive|here|born)",
+  "(don.?t|do not|no longer|never) (want|deserve|wanna)( to)? (be here|be alive|live|exist|wake up|go on|keep going)",
+  "(no|any) reason to (live|go on)|(isn.?t|not) worth living|tired of (living|being alive|life)",
+  "can.?t (go on|do this anymore|take it anymore|keep going)|better (off )?without me",
+];
+const inDanger = new RegExp(DANGER.join("|"), "i");
+
 /** Someone who may be in danger is shown a real person to call before anything else. */
 export function soundsInDanger(text: string): boolean {
-  return /suicid|kill(ing)? (myself|me)\b|end (my life|it all)|hurt(ing)? myself|self.?harm|cut(ting)? myself|want(ing)? to die|wanna die|better off dead|(don.?t|do not|no longer) want to (be here|live|be alive|wake up)|no reason to live|can.?t go on/i.test(
-    text,
-  );
+  return inDanger.test(text);
 }
 
 export function topicFor(text: string): Topic | undefined {

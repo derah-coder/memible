@@ -13,6 +13,7 @@ import { Toast, type Notice } from "@/components/toast";
 import { FirstVerseScreen, OldVersesScreen, WelcomeScreen } from "@/components/welcome-screens";
 import { useProgress } from "@/hooks/use-progress";
 import type { BibleVerse } from "@/lib/bible";
+import { dayKey } from "@/lib/days";
 import { canListen } from "@/lib/listener";
 import {
   addVerses,
@@ -103,6 +104,18 @@ export const Route = createFileRoute("/")({
 /** The cards being said in one sitting. */
 type Session = { ids: string[]; index: number };
 
+/** The card brought to the front today, and the help picked for it. */
+type Choice = { day: string; id: string; level?: Level };
+
+/** A card that isn't there any more: shows nothing for a moment, then goes home. */
+function Gone({ onGone }: { onGone: () => void }) {
+  useEffect(() => {
+    const timer = setTimeout(onGone, 300);
+    return () => clearTimeout(timer);
+  });
+  return null;
+}
+
 /** Decides which screen shows, and saves what happens on it. */
 function Index() {
   const search = Route.useSearch();
@@ -118,6 +131,7 @@ function Index() {
   const { progress, today, save } = useProgress(testing, search.days ?? 0);
   const [splash, setSplash] = useState(true);
   const [session, setSession] = useState<Session | null>(null);
+  const [choice, setChoice] = useState<Choice | null>(null);
   const [way, setWay] = useState<Way>("say");
   const [notice, setNotice] = useState<Notice | null>(null);
   const [old, setOld] = useState<{ found: BibleVerse[]; picks: string[] }>({
@@ -180,10 +194,11 @@ function Index() {
 
   const isNew = progress.verses.length === 0;
   const cards = todaysCards(progress, today);
-  const front = cards.find((verse) => verse.id === search.card) ?? cards[0];
+  const chosen = choice?.day === dayKey(today) ? choice : undefined;
+  const front = cards.find((verse) => verse.id === chosen?.id) ?? cards[0];
   const named = progress.verses.find((verse) => verse.id === search.card);
-  const levelOf = (verse: Verse): Level =>
-    (verse.id === search.card ? search.level : undefined) ?? levelFor(progress, verse, today);
+  const choose = (id: string, level?: Level) =>
+    setChoice({ day: dayKey(today), id, ...(level ? { level } : {}) });
 
   /* Saying cards */
 
@@ -209,6 +224,7 @@ function Index() {
   const finishCard = (verse: Verse, missed: boolean) => {
     const { progress: next, joined } = finishVerse(progress, verse.id, missed, today);
     keep(next);
+    setChoice(null);
     // Asks the browser not to clear the verses when it is short of space.
     void navigator.storage?.persist?.().catch(() => undefined);
     if (joined) swap({ view: "joined", card: joined.id });
@@ -280,6 +296,8 @@ function Index() {
       );
     }
     const others = cards.filter((verse) => verse.id !== front.id);
+    const level =
+      (chosen?.id === front.id ? chosen.level : undefined) ?? levelFor(progress, front, today);
     return (
       <HomeScreen
         nav={nav}
@@ -287,13 +305,13 @@ function Index() {
         front={front}
         others={others}
         today={today}
-        level={levelOf(front)}
-        onLevel={(level) => swap({ card: front.id, level })}
-        onPick={(verse) => swap({ card: verse.id })}
+        level={level}
+        onLevel={(picked) => choose(front.id, picked)}
+        onPick={(verse) => choose(verse.id)}
         onStart={() =>
           say(
             [front, ...others].map(({ id }) => id),
-            levelOf(front),
+            level,
           )
         }
         onBundle={(verse) => open({ view: "bundle", card: verse.id })}
@@ -304,17 +322,18 @@ function Index() {
   const screen = () => {
     switch (search.view) {
       case "practice": {
-        if (!named) return isNew ? home() : null;
-        const inSession = session?.ids[session.index] === named.id;
-        const total = inSession ? session.ids.length : 1;
-        const index = inSession ? session.index : 0;
+        if (!named) return isNew ? home() : <Gone onGone={() => swap({})} />;
+        const place = session?.ids.indexOf(named.id) ?? -1;
+        const total = session && place >= 0 ? session.ids.length : 1;
+        const index = Math.max(0, place);
+        const suggested = levelFor(progress, named, today);
         return (
           <PracticeScreen
-            key={`${named.id} ${index}`}
+            key={named.id}
             verse={named}
             today={today}
-            level={levelOf(named)}
-            suggested={levelFor(progress, named, today)}
+            level={search.level ?? suggested}
+            suggested={suggested}
             way={way === "say" && !canListen() ? "check" : way}
             listens={progress.listens === true}
             position={index + 1}

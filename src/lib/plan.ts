@@ -2,7 +2,7 @@
  * What happens to the verses when one is added, said or removed. Every function takes the
  * progress and gives back a new one, so an earlier one can be kept for Undo.
  */
-import { placeOf, rangeLabel, referenceFor, tidyQuotes, type BibleVerse } from "./bible";
+import { placeOf, rangeLabel, referenceFor, tidyQuotes, versesIn, type BibleVerse } from "./bible";
 import { dayKey, daysBetween, parseDay, shiftDays } from "./days";
 import {
   comeBack,
@@ -39,7 +39,7 @@ export function newProgress(verses: Verse[] = []): Progress {
   return { version: 2, verses, queue: [], bundles: [], removed: [], wordsByDay: {} };
 }
 
-/** More than this many days away and the first day back is a short one. */
+/** Cards left waiting this many days, with nothing said since, make the first day back short. */
 const LONG_BREAK = 14;
 const FIRST_DAY_BACK = 3;
 /** The rest come back over about this many days. */
@@ -93,7 +93,13 @@ export function addVerses(
   { name, mixed = false, old = false }: AddOptions = {},
 ): Added {
   const todayKey = dayKey(today);
-  const have = new Set(progress.verses.map((verse) => verse.id));
+  const ids = found.map((verse) => verse.id);
+  // A finished passage that was removed comes back as the one card it was.
+  const whole = progress.removed.filter(
+    (gone) => versesIn(gone.id).length > 1 && versesIn(gone.id).every((id) => ids.includes(id)),
+  );
+  const cards = [...progress.verses, ...whole];
+  const have = new Set(cards.flatMap((verse) => versesIn(verse.id)));
   const fresh = found.filter((verse) => !have.has(verse.id));
   const waiting: string[] = [];
   const added = fresh.map((verse, i): Verse => {
@@ -107,41 +113,57 @@ export function addVerses(
     waiting.push(verse.id);
     return { ...blank, due: "" };
   });
-  const isBundle = !old && found.length > 1;
-  const ids = found.map((verse) => verse.id);
+  const joined = new Set(
+    cards.flatMap((verse) => (versesIn(verse.id).length > 1 ? versesIn(verse.id) : [])),
+  );
+  const bundled = ids.filter((id) => !joined.has(id));
+  const isBundle = !old && bundled.length > 1;
   const bundle: Bundle = {
     id: `${name ?? "bundle"}-${todayKey}-${progress.bundles.length}`,
-    name: name ?? referenceOf(ids),
+    name: nameFor({ name: name ?? referenceOf(ids), mixed }, ids, bundled),
     mixed,
-    verseIds: ids,
+    verseIds: bundled,
   };
   return {
-    count: fresh.length,
-    firstId: fresh[0]?.id,
+    count: fresh.length + whole.reduce((sum, verse) => sum + versesIn(verse.id).length, 0),
+    firstId: whole[0]?.id ?? fresh[0]?.id,
     progress: {
       ...progress,
-      verses: [...progress.verses, ...added],
+      verses: [
+        ...progress.verses,
+        ...whole.map((verse) => ({ ...verse, due: todayKey })),
+        ...added,
+      ],
       queue: [...waiting, ...progress.queue],
       bundles:
         isBundle && fresh.length > 0
           ? [
               // A verse belongs to one bundle, the newest that has it.
-              ...withoutVerses(progress.bundles, ids),
+              ...withoutVerses(progress.bundles, bundled),
               bundle,
             ]
           : progress.bundles,
-      removed: progress.removed.filter((gone) => !ids.includes(gone.id)),
+      removed: progress.removed.filter((gone) => !ids.includes(gone.id) && !whole.includes(gone)),
     },
   };
 }
 
 function withoutVerses(bundles: Bundle[], ids: string[]): Bundle[] {
   return bundles
-    .map((bundle) => ({
-      ...bundle,
-      verseIds: bundle.verseIds.filter((id) => !ids.includes(id)),
-    }))
+    .map((bundle) => {
+      const verseIds = bundle.verseIds.filter((id) => !ids.includes(id));
+      return { ...bundle, name: nameFor(bundle, bundle.verseIds, verseIds), verseIds };
+    })
     .filter((bundle) => bundle.verseIds.length > 0);
+}
+
+/** "Psalm 100", with no verse numbers, means the whole chapter. */
+const isChapter = (name: string) => /^[1-3]?[A-Za-z ]+ \d+$/.test(name);
+
+/** A bundle named after a whole chapter loses that name once a verse is left out. */
+function nameFor(bundle: Pick<Bundle, "name" | "mixed">, all: string[], left: string[]): string {
+  const whole = left.length === all.length || bundle.mixed || !isChapter(bundle.name);
+  return whole ? bundle.name : referenceOf(left);
 }
 
 /** "Psalm 34:1–3" for verses of one chapter, or a plain name for a mix. */
@@ -262,9 +284,7 @@ function join(progress: Progress, id: string, today: Date) {
   const one: Verse = {
     id: `${first.book}.${first.chapter}.${rangeLabel(numbers).replace("–", "-")}`,
     // "Psalm 100" when the bundle was named that, "Psalm 34:1–3" otherwise.
-    reference: /^[1-3]?[A-Za-z ]+ \d+$/.test(bundle.name)
-      ? bundle.name
-      : referenceOf(bundle.verseIds),
+    reference: isChapter(bundle.name) ? bundle.name : referenceOf(bundle.verseIds),
     text: tidyQuotes(verses.map((verse) => verse.text).join(" ")),
     version: verses[0]?.version ?? "BSB",
     said: LEARNED,
@@ -348,7 +368,27 @@ export function bundleLine(progress: Progress, verse: Verse): string | undefined
 
 /** Run whenever the app opens or the day changes. */
 export function startDay(progress: Progress, today: Date): Progress {
-  return shortDay(openNext(progress, dayKey(today)), today);
+  return oneOldADay(shortDay(openNext(progress, dayKey(today)), today), today);
+}
+
+/** Old verses that piled up while someone was away still come back one a day. */
+function oneOldADay(progress: Progress, today: Date): Progress {
+  const waiting = progress.verses
+    .filter((verse) => verse.old && verse.lastSaid === "")
+    .sort((a, b) => a.due.localeCompare(b.due));
+  const moved = new Map<string, string>();
+  let free = today; // The first day without an old verse of its own.
+  for (const verse of waiting) {
+    const day = dayKey(free);
+    if (verse.due < day && verse !== waiting[0]) moved.set(verse.id, day);
+    const taken = moved.get(verse.id) ?? verse.due;
+    free = shiftDays(taken > day ? parseDay(taken) : free, 1);
+  }
+  if (moved.size === 0) return progress;
+  return {
+    ...progress,
+    verses: progress.verses.map((verse) => ({ ...verse, due: moved.get(verse.id) ?? verse.due })),
+  };
 }
 
 /** After a long break: three cards today, starting with a well-known one, the rest spread out. */
@@ -359,10 +399,12 @@ function shortDay(progress: Progress, today: Date): Progress {
     (day, verse) => (verse.lastSaid > day ? verse.lastSaid : day),
     "",
   );
-  if (!last || daysBetween(today, parseDay(last)) <= LONG_BREAK) return progress;
+  if (!last || daysBetween(today, parseDay(last)) < LONG_BREAK) return progress;
   const cards = dueVerses(progress.verses, today);
   const due = cards.filter((verse) => verse.lastSaid !== "");
-  if (due.length === 0) return progress;
+  // Nothing to say for weeks is not a break: verses known well are often months apart.
+  const waited = due.some((verse) => daysBetween(today, parseDay(verse.due)) >= LONG_BREAK);
+  if (!waited) return progress;
   // Known best first, but a yearly verse can wait: the shakier ones need it more.
   const known = [...due].sort((a, b) => b.said - a.said || b.step - a.step);
   const easy = known.find((verse) => !isByHeart(verse)) ?? known[0];

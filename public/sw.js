@@ -2,14 +2,20 @@
  * Lets Memible open and practise without internet. Pages come from the internet when there is
  * some, so a new version shows straight away. Everything else is kept after its first use.
  */
-const CACHE = "memible-v1";
+const CACHE = "memible-v1"; // Change this if the Bible text is ever corrected.
 const PATIENCE = 4000;
+/** The newest page waits here until every file it needs is kept too. */
+const NEXT = "/?next";
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches
       .open(CACHE)
-      .then((cache) => cache.addAll(["/", "/favicon.svg", "/manifest.webmanifest"]))
+      .then(async (cache) => {
+        await cache.addAll(["/favicon.svg", "/manifest.webmanifest"]);
+        const response = await fetch("/");
+        if (response.ok) await cache.put(NEXT, response);
+      })
       .then(() => self.skipWaiting()),
   );
 });
@@ -34,7 +40,11 @@ const isBuilt = (url) => url.origin === self.location.origin && url.pathname.sta
 const isBible = (url) => url.origin === self.location.origin && url.pathname.startsWith("/bible/");
 
 async function keep(request, response) {
-  if (response.ok) await (await caches.open(CACHE)).put(request, response.clone());
+  try {
+    if (response.ok) await (await caches.open(CACHE)).put(request, response.clone());
+  } catch {
+    /* The phone is full. It still works, just not without internet. */
+  }
   return response;
 }
 
@@ -43,7 +53,7 @@ async function page(request) {
   const fresh = fetch(request).then((response) => {
     // Every address of the app is the same page, so one copy is enough.
     const isApp = new URL(request.url).pathname === "/";
-    return isApp && !response.redirected ? keep("/", response) : response;
+    return isApp && !response.redirected ? keep(NEXT, response) : response;
   });
   fresh.catch(() => undefined); // Dealt with below, unless the saved page was quicker.
   const late = new Promise((resolve) => setTimeout(resolve, PATIENCE)).then(saved);
@@ -70,24 +80,34 @@ self.addEventListener("fetch", (event) => {
   }
 });
 
-/** The page says what it is made of: keep those files, and drop the ones of older versions. */
+/**
+ * The page says what it is made of. Keep those files and everything the newest page needs, and
+ * only then switch to it, so what opens without internet is always complete.
+ */
 self.addEventListener("message", (event) => {
   const files = event.data?.files;
   if (!Array.isArray(files)) return;
   event.waitUntil(
     (async () => {
       const cache = await caches.open(CACHE);
-      const wanted = files
-        .map((file) => new URL(file))
+      const next = await cache.match(NEXT);
+      const html = next ? await next.clone().text() : "";
+      const named = html.match(/\/assets\/[\w.-]+\.(js|css|woff2?)/g) ?? [];
+      const wanted = [...files, ...named]
+        .map((file) => new URL(file, self.location.origin))
         .filter((url) => isBuilt(url) || isFont(url));
+      const hrefs = new Set(wanted.map(({ href }) => href));
       await Promise.all(
-        wanted.map(async ({ href }) => {
+        [...hrefs].map(async (href) => {
           if (await cache.match(href)) return;
           const response = await fetch(href, { mode: "cors" });
-          if (response.ok) await cache.put(href, response);
+          if (!response.ok) throw new Error(`Could not keep ${href}`);
+          await cache.put(href, response);
         }),
       );
-      const hrefs = new Set(wanted.map(({ href }) => href));
+      if (!next) return;
+      await cache.put("/", next);
+      await cache.delete(NEXT);
       for (const { url } of await cache.keys()) {
         if (isBuilt(new URL(url)) && !hrefs.has(url)) await cache.delete(url);
       }

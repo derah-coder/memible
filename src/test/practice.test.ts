@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   covered,
+  follow,
   isMissed,
   lineFor,
   practise,
@@ -16,6 +17,7 @@ const start = (level: Level = "Memory", suggested: Level = level) =>
   startPractice(TEXT, level, suggested, "say");
 const run = (state: Practice, ...actions: Action[]) => actions.reduce(practise, state);
 const listen: Action = { type: "listen" };
+const type = (word: string): Action => ({ type: "typed", text: `${word} ` });
 const said = (text: string): Action => ({ type: "finished", text });
 
 describe("Saying a verse", () => {
@@ -56,6 +58,46 @@ describe("Saying a verse", () => {
     expect(isMissed(eased)).toBe(true);
     const harder = run(start("Memory", "Gaps"), listen, { type: "heard", text: "I" }, said(TEXT));
     expect(isMissed(harder)).toBe(false);
+  });
+  it("tells someone when the last word was different", () => {
+    const heard = TEXT.replace("You.", "me");
+    expect(follow(run(start(), listen), heard).endedElse).toBe(true);
+    expect(slipLine(run(start(), listen, said(heard)))).toBe("You said “me”");
+    // Stopping to think is not an ending.
+    expect(follow(run(start(), listen), "I have hidden your word").endedElse).toBe(false);
+    expect(follow(run(start(), listen), "I have hidden your word um").endedElse).toBe(false);
+    expect(follow(run(start(), listen), TEXT.replace(" against You.", "")).endedElse).toBe(false);
+  });
+  it("finishes after words that were shown or left out near the end", () => {
+    const ten: Action = { type: "heard", text: "I have hidden your word in my heart that I" };
+    const hinted = run(start(), listen, ten, { type: "hint" }, { type: "hint" });
+    const rest = "I have hidden your word in my heart that I sin against you";
+    expect(follow(hinted, rest).finished).toBe(true);
+    expect(run(hinted, said(rest)).phase).toBe("done");
+    const left = run(start(), listen, ten);
+    expect(follow(left, rest).finished).toBe(true);
+    expect(run(left, said(rest)).slips.map(({ at }) => at)).toEqual([10, 11]);
+  });
+  it("carries on by voice from where typing stopped", () => {
+    for (const count of [5, 6, 10]) {
+      const words = TEXT.split(" ");
+      const typed = run(start(), { type: "type" }, ...words.slice(0, count).map(type), {
+        type: "say",
+      });
+      expect(typed.said).toBe(count);
+      for (const text of [words.slice(count).join(" "), TEXT]) {
+        const spoken = run(typed, listen, { type: "heard", text });
+        expect(spoken.said, text).toBe(15);
+        const done = run(spoken, said(text));
+        expect([done.phase, isMissed(done)], text).toEqual(["done", false]);
+      }
+    }
+  });
+  it("gives nothing away when the level changes before anything is typed", () => {
+    const gaps = run(start("Gaps", "Gaps"), { type: "type" });
+    expect(gaps.said).toBeGreaterThan(0);
+    expect(run(gaps, { type: "level", level: "Memory" }).said).toBe(0);
+    expect(run(gaps, { type: "say" }).said).toBe(0);
   });
   it("lets someone change the answer", () => {
     const state = run(start(), { type: "check" }, { type: "show" });

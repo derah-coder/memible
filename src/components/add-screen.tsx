@@ -154,7 +154,7 @@ export function AddScreen({ verb, onlyVerses = false, onPick, onBundle, onAsk, o
           <button
             type="button"
             className="gold-button"
-            onClick={() => onPick(pickedOf(chosen, verses.length))}
+            onClick={() => onPick(pickedOf(chosen, verses))}
           >
             {verb} {chosen.length === 1 ? "this verse" : `${chosen.length} verses`}
           </button>
@@ -216,12 +216,16 @@ function summaryOf(chosen: BibleVerse[]): string {
     .join(", ");
 }
 
-function pickedOf(verses: BibleVerse[], inChapter: number): Picked {
+function pickedOf(verses: BibleVerse[], chapter: BibleVerse[]): Picked {
   const passage = isPassage(verses.map(({ id }) => id));
   const summary = summaryOf(verses);
   const chapterName = summary.split(":")[0] ?? summary;
   // A whole chapter is called "Psalm 34", not "Psalm 34:1–22".
-  const whole = passage && verses.length > 1 && verses.length === inChapter;
+  const whole =
+    passage &&
+    verses.length > 1 &&
+    verses.length === chapter.length &&
+    verses[0]?.id === chapter[0]?.id;
   const tooLong = !passage && summary.length > 21;
   const oneChapter = new Set(verses.map(({ id }) => chapterOf(id))).size === 1;
   return {

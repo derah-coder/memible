@@ -1,13 +1,16 @@
 import { useCallback, useEffect, useReducer, useRef } from "react";
 import { flushSync } from "react-dom";
 import { canListen, Listener } from "@/lib/listener";
-import { matchSpeech } from "@/lib/match";
-import { practise, startPractice, type Way } from "@/lib/practice";
+import { follow, practise, startPractice, type Way } from "@/lib/practice";
 import type { Level } from "@/lib/schedule";
 import { readAloud } from "@/lib/voice";
 
 /** Quiet time after the last word before the verse counts as finished. */
 const SETTLE = 900;
+/** Longer when it ended in other words, in case they are about to put it right. */
+const SETTLE_ELSE = 2500;
+/** The microphone never stays on this long without the verse moving on. */
+const LONGEST = 60_000;
 
 type Options = {
   text: string;
@@ -43,6 +46,25 @@ export function usePractice(options: Options) {
   }, []);
   useEffect(() => quiet, [quiet]);
 
+  // Listens only while the verse is on screen and being said.
+  const { phase, said } = state;
+  useEffect(() => {
+    if (phase !== "listening" && phase !== "hearing") return;
+    const rest = () => {
+      quiet();
+      dispatch(phase === "listening" ? { type: "pause" } : { type: "stopPlaying", toEnd: false });
+    };
+    const onHide = () => {
+      if (document.visibilityState === "hidden") rest();
+    };
+    document.addEventListener("visibilitychange", onHide);
+    const timer = phase === "listening" ? setTimeout(rest, LONGEST) : undefined;
+    return () => {
+      document.removeEventListener("visibilitychange", onHide);
+      clearTimeout(timer);
+    };
+  }, [phase, said, quiet]);
+
   const finishListening = async () => {
     clearTimeout(settle.current);
     const text = (await listener.current?.stop()) ?? "";
@@ -56,10 +78,10 @@ export function usePractice(options: Options) {
       heard: (text) => {
         dispatch({ type: "heard", text });
         clearTimeout(settle.current);
-        const { words, fixing } = latest.current.state;
-        const wanted = fixing ? fixing.map((i) => words[i] ?? "") : words;
-        if (matchSpeech(text, wanted).finished) {
-          settle.current = setTimeout(() => void finishListening(), SETTLE);
+        const { finished, endedElse } = follow(latest.current.state, text);
+        if (finished || endedElse) {
+          const wait = finished ? SETTLE : SETTLE_ELSE;
+          settle.current = setTimeout(() => void finishListening(), wait);
         }
       },
       trouble: (trouble) => dispatch({ type: "trouble", trouble }),
@@ -105,7 +127,8 @@ export function usePractice(options: Options) {
         afterReading(false);
       } else if (state.phase === "checking") dispatch({ type: "show" });
       else if (state.phase === "listening") {
-        if (state.said >= state.words.length) void finishListening();
+        const ended = follow(state, listener.current?.text ?? "").endedElse;
+        if (ended || state.said >= state.words.length) void finishListening();
         else {
           quiet();
           dispatch({ type: "pause" });
@@ -138,8 +161,15 @@ export function usePractice(options: Options) {
       } else check();
     },
     typed: (text: string) => dispatch({ type: "typed", text }),
-    submit: () => dispatch({ type: "submit" }),
-    hint: () => dispatch({ type: "hint" }),
+    // Both keep the box ready for the next word, so the keyboard stays open.
+    submit: () => {
+      dispatch({ type: "submit" });
+      document.getElementById("next-word")?.focus();
+    },
+    hint: () => {
+      dispatch({ type: "hint" });
+      document.getElementById("next-word")?.focus();
+    },
     hear: () => read(0, false),
     changeSpeed: () => read(Math.min(state.played, state.words.length - 1), !state.slow),
     fix: () => {

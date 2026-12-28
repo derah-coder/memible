@@ -1,5 +1,5 @@
 /** Saying one verse, step by step. No browser here, so every path can be tested. */
-import { matchSpeech } from "./match";
+import { matchSpeech, type Match } from "./match";
 import { levels, type Level } from "./schedule";
 import { bareWord, hiddenWords, plainWord, wordsOf } from "./words";
 
@@ -27,6 +27,8 @@ export type Practice = {
   said: number;
   /** Something has been said or typed, so the level stays put. */
   begun: boolean;
+  /** Words done without the microphone, so it needn't hear them. */
+  given: number[];
   /** Words they were shown or had to fix. */
   helped: number[];
   /** Said some of it with more help than suggested. */
@@ -80,6 +82,7 @@ export function startPractice(text: string, level: Level, suggested: Level, way:
     phase: way === "check" ? "checking" : "ready",
     said: 0,
     begun: false,
+    given: [],
     helped: [],
     eased: false,
     missed: undefined,
@@ -107,6 +110,18 @@ function part(state: Practice): number[] {
   return state.fixing ?? state.words.map((_, i) => i);
 }
 
+const upTo = (count: number) => Array.from({ length: count }, (_, i) => i);
+
+/** What was heard so far, next to the words to be said. */
+export function follow(state: Practice, text: string, over = false): Match {
+  const places = part(state);
+  return matchSpeech(
+    text,
+    places.map((i) => state.words[i] ?? ""),
+    { done: places.flatMap((at, i) => (state.given.includes(at) ? [i] : [])), over },
+  );
+}
+
 /** Typing with gaps jumps over the words that already show. */
 function skipShown(state: Practice, from: number): number {
   if (!state.fixing && state.level !== "Gaps") return from;
@@ -123,6 +138,7 @@ function moveTo(state: Practice, said: number): Practice {
   const next = {
     ...state,
     said,
+    given: [...new Set([...state.given, ...upTo(said).slice(state.said)])],
     begun: true,
     typed: "",
     wrong: false,
@@ -147,10 +163,7 @@ const TOO_MANY = 0.4;
 
 function judge(state: Practice, text: string): Practice {
   const places = part(state);
-  const match = matchSpeech(
-    text,
-    places.map((i) => state.words[i] ?? ""),
-  );
+  const match = follow(state, text, true);
   const slips = match.words.flatMap((word, i) => {
     const at = places[i] ?? 0;
     const wrong = word.state === "changed" || word.state === "missed" || word.state === "waiting";
@@ -159,7 +172,7 @@ function judge(state: Practice, text: string): Practice {
   });
   if (slips.length === 0) return finish({ ...state, slips: [] });
   if (!state.fixing && slips.length > Math.max(2, places.length * TOO_MANY)) {
-    return { ...state, phase: "ready", said: 0, begun: false, trouble: "loud" };
+    return { ...state, phase: "ready", said: 0, given: [], begun: false, trouble: "loud" };
   }
   return { ...state, phase: "slip", said: state.words.length, slips, trouble: undefined };
 }
@@ -186,7 +199,8 @@ export function practise(state: Practice, action: Action): Practice {
     case "level": {
       if (state.phase === "done" || state.phase === "slip") return state;
       const next = { ...state, level: action.level, typed: "", wrong: false };
-      return state.phase === "typing" ? { ...next, said: skipShown(next, next.said) } : next;
+      if (state.phase !== "typing") return next;
+      return { ...next, said: skipShown(next, state.begun ? state.said : 0) };
     }
     case "ask":
       return { ...state, phase: "asking" };
@@ -197,10 +211,7 @@ export function practise(state: Practice, action: Action): Practice {
     case "heard": {
       if (state.phase !== "listening") return state;
       const places = part(state);
-      const { reached } = matchSpeech(
-        action.text,
-        places.map((i) => state.words[i] ?? ""),
-      );
+      const { reached } = follow(state, action.text);
       const said = Math.max(state.said, places[reached] ?? state.words.length);
       if (said === state.said) return state.trouble ? { ...state, trouble: undefined } : state;
       return {
@@ -231,8 +242,19 @@ export function practise(state: Practice, action: Action): Practice {
       return state.phase === "typing" ? typeWords(state, action.text, false) : state;
     case "submit":
       return state.phase === "typing" ? typeWords(state, state.typed, true) : state;
-    case "say":
-      return { ...state, phase: "ready", typed: "", wrong: false, trouble: undefined };
+    case "say": {
+      // The microphone starts from nothing, so what is done already stays done.
+      const said = state.begun || state.fixing ? state.said : 0;
+      return {
+        ...state,
+        phase: "ready",
+        said,
+        given: upTo(said),
+        typed: "",
+        wrong: false,
+        trouble: undefined,
+      };
+    }
     case "check":
       return { ...state, phase: "checking", typed: "", wrong: false, trouble: undefined };
     case "show":
@@ -244,7 +266,8 @@ export function practise(state: Practice, action: Action): Practice {
       const after = state.phase === "typing" ? skipShown(state, at + 1) : at + 1;
       // While listening the last word still has to be said, so only typing can finish here.
       if (state.phase === "listening" && after >= state.words.length) {
-        return { ...state, helped, said: state.words.length, trouble: undefined };
+        const given = [...state.given, at];
+        return { ...state, helped, given, said: state.words.length, trouble: undefined };
       }
       return moveTo({ ...state, helped, trouble: undefined }, after);
     }
@@ -271,6 +294,7 @@ export function practise(state: Practice, action: Action): Practice {
         ...state,
         phase: "ready",
         fixing,
+        given: [],
         said: fixing[0] ?? 0,
         helped: [...new Set([...state.helped, ...slipped])],
       };
