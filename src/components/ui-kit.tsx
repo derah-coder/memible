@@ -3,8 +3,20 @@ import { useNavigate } from "@tanstack/react-router";
 import { Check, ChevronLeft, X } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
 import { Sunrise } from "./memible-art";
+import { useLeaving } from "./stage";
+import { glide } from "@/lib/leaving";
 
-/** The close button, title and an optional button on the right. */
+/** The title of one of the four main screens, and an optional button on the right. */
+export function TabTop({ title, action }: { title: string; action?: ReactNode }) {
+  return (
+    <header className="topbar">
+      <h1>{title}</h1>
+      {action}
+    </header>
+  );
+}
+
+/** The close button and title of every other screen. */
 export function ScreenTop(props: {
   title: string;
   sub?: ReactNode;
@@ -12,30 +24,18 @@ export function ScreenTop(props: {
   onClose: () => void;
   /** An arrow instead of a cross, for one step of the way in. */
   isStep?: boolean;
-  action?: ReactNode;
-  /** Across from the close button. */
-  corner?: ReactNode;
 }) {
   return (
     <header className="screen-top">
-      <div className="top-bar">
-        <button
-          type="button"
-          className="close"
-          aria-label={props.closeLabel}
-          onClick={props.onClose}
-        >
-          {props.isStep ? (
-            <ChevronLeft size={28} strokeWidth={2.6} />
-          ) : (
-            <X size={26} strokeWidth={2.6} />
-          )}
-        </button>
-        {props.corner}
-      </div>
+      <button type="button" className="close" aria-label={props.closeLabel} onClick={props.onClose}>
+        {props.isStep ? (
+          <ChevronLeft size={28} strokeWidth={2.6} />
+        ) : (
+          <X size={26} strokeWidth={2.6} />
+        )}
+      </button>
       <div className="screen-title">
         <h1>{props.title}</h1>
-        {props.action}
       </div>
       {props.sub && <p className="screen-sub">{props.sub}</p>}
     </header>
@@ -54,25 +54,32 @@ export function Tick({ on }: { on: boolean }) {
 /** A panel that slides over the bottom of the screen. */
 export function Sheet(props: { label: string; onClose: () => void; children: ReactNode }) {
   const { label, onClose, children } = props;
+  const layer = useRef<HTMLDivElement>(null);
   const sheet = useRef<HTMLElement>(null);
+  useLeaving(layer, (copy, time) => {
+    const [shade, panel] = copy.children;
+    if (shade) glide(shade, { opacity: 0 }, time);
+    if (panel) glide(panel, { transform: "translateY(100%)" }, time);
+  });
   const close = useRef(onClose);
   useEffect(() => {
     close.current = onClose;
   });
   useEffect(() => {
     const before = document.activeElement;
-    sheet.current?.focus();
+    // It is still below the screen, and the page must not jump down to it.
+    sheet.current?.focus({ preventScroll: true });
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") close.current();
     };
     document.addEventListener("keydown", onKey);
     return () => {
       document.removeEventListener("keydown", onKey);
-      if (before instanceof HTMLElement) before.focus();
+      if (before instanceof HTMLElement) before.focus({ preventScroll: true });
     };
   }, []);
   return (
-    <div className="sheet-layer">
+    <div ref={layer} className="sheet-layer">
       <button type="button" className="sheet-shade" aria-label="Close" onClick={onClose} />
       <section ref={sheet} className="sheet" role="dialog" aria-label={label} tabIndex={-1}>
         {children}

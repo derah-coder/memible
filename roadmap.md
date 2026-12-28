@@ -10,6 +10,10 @@
 - [x] Add any verses from the whole Bible, or start a bundle
 - [x] What's on your mind: verses for a feeling or a moment
 - [x] My verses: see them all, hear one, or remove one
+- [x] A bar at the bottom: Today, My verses, add, Ideas and You
+- [x] You: how far you have come, backup and sounds
+- [x] Smooth movement between screens
+- [x] Listening that compares how words sound, not how the phone wrote them
 - [x] First visit, old verses, and an easy first day back
 - [x] Works without internet
 - [x] A real reader, Barry Hays, instead of a computer voice

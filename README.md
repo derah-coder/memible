@@ -11,7 +11,7 @@ This project was built with [Lovable](https://lovable.dev).
 - **Brings verses back.** Each verse returns after 1 day, 3 days, 1 week, 3 weeks, 2 months, 6 months, then once a year. Miss a word and it comes back sooner.
 - **Never just once.** Go through each verse a few times in a row, a different way each time, and once more at the end. Then keep going for as long as you like.
 - **Mixes it up.** Say it with gaps, without the start or without the end, tap the missing words, build it piece by piece, or name where it's from.
-- **Sounds good.** Little chimes when you get it right. Turn them off in My verses.
+- **Sounds good.** Little chimes when you get it right. Turn them off under You.
 - **Listens.** Say the verse and Memible checks each word, then lets you fix just the part you missed. You can also type it, hear it, or check yourself.
 - **Reads to you.** Barry Hays reads any verse aloud, as slowly as you like.
 - **Four levels of help.** Read, Gaps, Letters and Memory.

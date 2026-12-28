@@ -48,6 +48,8 @@
   border-radius: 20px;
   background: var(--white);
   box-shadow: 0 10px 34px color-mix(in srgb, var(--ink) 20%, transparent);
+  transform-origin: top;
+  animation: open 0.28s var(--smooth) backwards;
 }
 .menu button {
   border-radius: 12px;
@@ -169,6 +171,7 @@
   border-radius: 24px 24px 0 0;
   background: var(--paper);
   box-shadow: 0 -6px 24px color-mix(in srgb, var(--ink) 16%, transparent);
+  animation: slide-up 0.42s var(--smooth) backwards;
 }
 .action-bar .quiet-link {
   margin: 4px 0 -8px;
@@ -461,7 +464,7 @@
   line-height: 1.4;
   font-weight: 700;
 }
-.ask-sun {
+.rising-sun {
   flex: 0 1 160px;
   display: block;
   width: 100%;

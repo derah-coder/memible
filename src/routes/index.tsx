@@ -1,19 +1,21 @@
 import { createFileRoute, useRouter } from "@tanstack/react-router";
-import { Plus } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactElement, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { AddScreen, type Picked } from "@/components/add-screen";
 import { AllDoneScreen, BundleDoneScreen } from "@/components/all-done-screen";
 import { AskScreen, IdeaScreen } from "@/components/ask-screen";
-import { BackupPill, KeepScreen, RestoreScreen } from "@/components/backup-screens";
+import { BackupRow, KeepScreen, RestoreScreen } from "@/components/backup-screens";
 import { BundlePreview, BundleProgress } from "@/components/bundle-screen";
 import { HomeScreen } from "@/components/home-screen";
 import { Splash } from "@/components/memible-art";
 import { MyVersesScreen } from "@/components/my-verses-screen";
 import { PracticeScreen } from "@/components/practice-screen";
+import { Stage } from "@/components/stage";
+import { TabBar, type Tab } from "@/components/tab-bar";
 import { TapScreen } from "@/components/tap-screen";
 import { Toast, type Notice } from "@/components/toast";
 import { FirstVerseScreen, OldVersesScreen, WelcomeScreen } from "@/components/welcome-screens";
+import { YouScreen } from "@/components/you-screen";
 import { useBackup } from "@/hooks/use-backup";
 import { useProgress } from "@/hooks/use-progress";
 import { shouldAsk } from "@/lib/backup";
@@ -58,6 +60,7 @@ const views = [
   "idea",
   "bundle",
   "mine",
+  "you",
   "first",
   "old",
   "find",
@@ -145,7 +148,14 @@ function Gone({ onGone }: { onGone: () => void }) {
     const timer = setTimeout(onGone, 300);
     return () => clearTimeout(timer);
   });
-  return null;
+  return <div />;
+}
+
+declare module "@tanstack/react-router" {
+  interface HistoryState {
+    /** Today is right behind this screen, so going back to it leaves nothing behind. */
+    overToday?: boolean;
+  }
 }
 
 /** Decides which screen shows, and saves what happens on it. */
@@ -193,20 +203,19 @@ function Index() {
     const timer = setTimeout(() => setSplash(false), 2000);
     return () => clearTimeout(timer);
   }, [splash]);
-  const view = opening ? "practice" : search.view;
+  const view = opening ? "practice" : (search.view ?? "home");
   useEffect(() => {
     if (opening && search.view === "practice") setOpening(false);
     // Only once the address has changed, so the finished card stays until the next screen.
     if (!opening && search.view !== "practice" && search.view !== "joined") setCard(null);
   }, [opening, search.view]);
-  useEffect(() => {
-    window.scrollTo(0, 0);
-  }, [view, splash]);
-
   if (splash || !progress) {
     return (
       <main className="phone">
-        <Splash onDone={() => setSplash(false)} />
+        <Stage view="splash">
+          <Splash onDone={() => setSplash(false)} />
+        </Stage>
+        <TabBar tab={undefined} onTab={() => undefined} onAdd={() => undefined} />
       </main>
     );
   }
@@ -214,7 +223,7 @@ function Index() {
   /* Moving between screens */
 
   type Place = Omit<Search, "days" | "demo" | "fresh">;
-  const move = (place: Place, replace: boolean) => {
+  const move = (place: Place, replace: boolean, overToday = false) => {
     const { days, demo, fresh } = search;
     void navigate({
       to: "/",
@@ -225,6 +234,7 @@ function Index() {
         ...(fresh ? { fresh } : {}),
       },
       replace,
+      state: { overToday },
     });
   };
   const open = (place: Place) => {
@@ -233,6 +243,16 @@ function Index() {
   };
   const swap = (place: Place) => move(place, true);
   const back = () => (history.canGoBack() ? history.back() : swap({}));
+  /** The bar at the bottom. However often they switch, going back leads to Today. */
+  const goTo = (tab: Tab) => {
+    if (tab === view) return;
+    setNotice(null);
+    const isOver = history.location.state.overToday === true;
+    if (view === "home") move({ view: tab }, false, true);
+    else if (tab !== "home") move({ view: tab }, true, isOver);
+    else if (isOver) back();
+    else swap({});
+  };
 
   /* Saving */
 
@@ -336,26 +356,11 @@ function Index() {
     keepWithUndo(removeVerse(progress, verse.id), `${verse.reference} removed`);
 
   const verb = isNew ? "Start" : "Add";
-  const nav = (
-    <div className="nav-actions">
-      <button type="button" className="my-verses" onClick={() => open({ view: "mine" })}>
-        My verses
-      </button>
-      <button
-        type="button"
-        className="add"
-        onClick={() => open({ view: "add" })}
-        aria-label="Add verses"
-      >
-        <Plus size={24} strokeWidth={2.8} />
-      </button>
-    </div>
-  );
-
   const home = () => {
     if (isNew) {
       return (
         <WelcomeScreen
+          key="welcome"
           onFirst={() => open({ view: "first" })}
           onOld={() => open({ view: "old" })}
           onRestore={backup.isReady ? () => open({ view: "restore" }) : undefined}
@@ -365,7 +370,7 @@ function Index() {
     if (!front) {
       return (
         <AllDoneScreen
-          nav={nav}
+          key="done"
           progress={progress}
           today={today}
           onStart={(verse) => begin(startSitting("today", verse.id, progress, today))}
@@ -379,7 +384,7 @@ function Index() {
     const exercise = exerciseFor(progress, front, today);
     return (
       <HomeScreen
-        nav={nav}
+        key={front.id}
         progress={progress}
         front={front}
         others={others}
@@ -394,30 +399,39 @@ function Index() {
     );
   };
 
-  const screen = () => {
-    switch (view) {
+  /** Addresses that no longer lead anywhere show Today. */
+  const isGone =
+    (view === "joined" && !named) ||
+    (view === "bundle" && !search.bundle && !(named && bundleOf(progress, named.id))) ||
+    (view === "first" && !isNew) ||
+    ((view === "backup" || view === "restore") && !backup.isReady) ||
+    (view === "practice" && isNew);
+  const shown: View = isGone ? "home" : view;
+
+  const screen = (): ReactElement => {
+    switch (shown) {
       case "practice": {
-        const shown = card?.done?.before ?? progress;
+        const then = card?.done?.before ?? progress;
         const id = card?.sitting.id ?? search.card;
-        const verse = shown.verses.find((one) => one.id === id);
-        if (!verse) return isNew ? home() : <Gone onGone={() => swap({})} />;
+        const verse = then.verses.find((one) => one.id === id);
+        if (!verse) return <Gone onGone={() => swap({})} />;
         // Opened again after a reload, it carries on with today's cards.
-        let now = card?.sitting ?? startSitting("today", verse.id, shown, today, search.level);
+        let now = card?.sitting ?? startSitting("today", verse.id, then, today, search.level);
         // Left open all night, it starts again as the first card of the new day.
         const isStale = !card?.done && isOver(now, today);
         if (isStale) now = { ...now, day: today };
-        const exercise = exerciseFor(shown, verse, now.day);
+        const exercise = exerciseFor(then, verse, now.day);
         const saying = (how: Exercise) =>
           isTapped(how) ? (
             <TapScreen
               verse={verse}
-              verses={shown.verses}
+              verses={then.verses}
               exercise={how}
               seed={seedOf(`${verse.id} ${dayKey(now.day)} ${turnsOn(verse, now.day)?.done}`)}
               today={now.day}
               right={now.right}
-              left={cardsLeft(shown, now)}
-              outcome={(missed) => outcomeOf(shown, now, missed, levelOf[how])}
+              left={cardsLeft(then, now)}
+              outcome={(missed) => outcomeOf(then, now, missed, levelOf[how])}
               onDone={(missed) => finish(now, missed, levelOf[how], false)}
               onNext={goOn}
               onClose={leave}
@@ -432,8 +446,8 @@ function Index() {
               listens={progress.listens === true}
               starts={card !== null && !isStale}
               right={now.right}
-              left={cardsLeft(shown, now)}
-              outcome={(missed, level) => outcomeOf(shown, now, missed, level)}
+              left={cardsLeft(then, now)}
+              outcome={(missed, level) => outcomeOf(then, now, missed, level)}
               onListens={() => keep({ ...progress, listens: true })}
               onWay={setWay}
               onNotice={(line) => setNotice({ text: line })}
@@ -486,7 +500,12 @@ function Index() {
         );
 
       case "ask":
-        return <AskScreen onTopic={(id) => open({ view: "idea", topic: id })} onClose={back} />;
+        return (
+          <AskScreen
+            onTopic={(id) => open({ view: "idea", topic: id })}
+            onClose={isNew ? back : undefined}
+          />
+        );
 
       case "idea":
         return <IdeaScreen topicId={search.topic ?? ""} verb={verb} onPick={add} onClose={back} />;
@@ -495,7 +514,7 @@ function Index() {
         if (search.bundle) {
           return <BundlePreview bundleId={search.bundle} verb={verb} onAdd={add} onClose={back} />;
         }
-        if (!named || !bundleOf(progress, named.id)) return home();
+        if (!named) return home();
         return (
           <BundleProgress
             progress={progress}
@@ -511,22 +530,28 @@ function Index() {
           <MyVersesScreen
             progress={progress}
             today={today}
-            corner={
-              <BackupPill
+            onSay={(verse) => begin(startSitting("one", verse.id, progress, today))}
+            onRemove={remove}
+          />
+        );
+
+      case "you":
+        return (
+          <YouScreen
+            progress={progress}
+            today={today}
+            backup={
+              <BackupRow
                 backup={backup}
                 progress={progress}
                 onStart={() => open({ view: "backup" })}
                 onNotice={(line) => setNotice({ text: line })}
               />
             }
-            onSay={(verse) => begin(startSitting("one", verse.id, progress, today))}
-            onRemove={remove}
-            onClose={back}
           />
         );
 
       case "first":
-        if (!isNew) return home();
         return (
           <FirstVerseScreen
             onPick={(verse) => add({ verses: [verse], name: verse.reference, mixed: false })}
@@ -549,7 +574,6 @@ function Index() {
 
       case "backup":
       case "restore": {
-        if (!backup.isReady) return home();
         const Screen = view === "backup" ? KeepScreen : RestoreScreen;
         return <Screen backup={backup} progress={progress} today={today} onClose={back} />;
       }
@@ -559,9 +583,15 @@ function Index() {
     }
   };
 
+  // Someone with no verses yet has the welcome screen instead of the bar.
+  const tab =
+    shown === "mine" || shown === "you" || (!isNew && (shown === "home" || shown === "ask"))
+      ? shown
+      : undefined;
   return (
-    <main className="phone">
-      {screen()}
+    <main className={`phone ${tab ? "has-bar" : ""}`}>
+      <Stage view={shown}>{screen()}</Stage>
+      <TabBar tab={tab} onTab={goTo} onAdd={() => open({ view: "add" })} />
       {notice && <Toast notice={notice} onDone={() => setNotice(null)} />}
     </main>
   );

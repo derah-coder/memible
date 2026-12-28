@@ -87,7 +87,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         name: "description",
         content: "Say today's Bible verses. A little help now, a gentle reminder when you need it.",
       },
-      { name: "theme-color", content: "#fbf8f1" },
+      { name: "theme-color", content: "#dce6f2" },
       { name: "apple-mobile-web-app-title", content: "Memible" },
       { name: "apple-mobile-web-app-capable", content: "yes" },
       { name: "mobile-web-app-capable", content: "yes" },

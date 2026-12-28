@@ -1,7 +1,7 @@
-import type { ReactNode } from "react";
 import { ComingBack } from "./coming-back";
 import { LevelPicker } from "./level-picker";
 import { SideSun, Tally } from "./memible-art";
+import { TabTop } from "./ui-kit";
 import { VersePreview } from "./verse-words";
 import { agoLabel } from "@/lib/days";
 import { bundleLine, isShortDayToday, levelFor, type Progress } from "@/lib/plan";
@@ -37,7 +37,6 @@ function backSize({ reference: { length } }: Verse): string {
 }
 
 type Props = {
-  nav: ReactNode;
   progress: Progress;
   front: Verse;
   /** The rest of today's cards, the next one first. */
@@ -53,7 +52,7 @@ type Props = {
 };
 
 export function HomeScreen(props: Props) {
-  const { nav, progress, front, others, today, level } = props;
+  const { progress, front, others, today, level } = props;
   // Shrinks a long reference so it stays on one line at any phone width.
   const length = front.reference.length;
   const referenceSize = `min(47px, ${(590 / length).toFixed(1)}px, ${(146 / length).toFixed(1)}vw)`;
@@ -67,10 +66,7 @@ export function HomeScreen(props: Props) {
   const isNew = front.said === 0 && !front.old;
   return (
     <div className={`home ${welcome ? "is-welcome" : ""} ${isFull ? "is-full" : ""}`}>
-      <header className="topbar">
-        <h1>{welcome ? "Welcome back" : "Today’s cards"}</h1>
-        {nav}
-      </header>
+      <TabTop title={welcome ? "Welcome back" : "Today’s cards"} />
       {welcome && (
         <div className="welcome-line">
           <p>
@@ -123,7 +119,7 @@ export function HomeScreen(props: Props) {
                 {line}
               </button>
             )}
-            <VersePreview text={front.text} level={level} />
+            <VersePreview key={level} text={front.text} level={level} />
           </div>
           <LevelPicker
             value={level}

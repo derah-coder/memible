@@ -2,7 +2,7 @@
   flex: 1;
   min-height: 0;
   margin: 4px calc(-1 * var(--side)) 0;
-  padding: 8px var(--side) calc(90px + var(--safe));
+  padding: 8px var(--side) 24px;
   overflow-y: auto;
 }
 .my-lists h2 {
@@ -13,23 +13,6 @@
 }
 .my-lists section + section {
   margin-top: 16px;
-}
-.sound-switch {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 44px;
-  margin-top: 22px;
-  color: var(--grey);
-  font-size: 16px;
-  font-weight: 700;
-}
-.sound-switch span {
-  color: var(--ink);
-  font-weight: 900;
-  text-decoration: underline;
-  text-decoration-thickness: 2px;
-  text-underline-offset: 4px;
 }
 .my-row {
   --tuck: 28px;
@@ -123,6 +106,7 @@ li:last-child > .my-row {
 
 /* One verse, opened */
 .sheet-layer {
+  --safe: env(safe-area-inset-bottom, 0px);
   position: absolute;
   inset: 0;
   z-index: 10;
@@ -138,7 +122,7 @@ li:last-child > .my-row {
   inset: 0;
   width: 100%;
   background: color-mix(in srgb, var(--ink) 42%, transparent);
-  animation: fade 0.2s backwards;
+  animation: fade 0.3s backwards;
 }
 .sheet {
   position: relative;
@@ -149,7 +133,7 @@ li:last-child > .my-row {
   border-radius: 28px 28px 0 0;
   background: var(--paper);
   text-align: center;
-  animation: rise 0.3s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  animation: slide-up 0.42s var(--smooth) backwards;
 }
 .sheet:focus {
   outline: none;
@@ -195,6 +179,11 @@ li:last-child > .my-row {
 }
 .sheet .quiet-link {
   margin-top: 6px;
+}
+@keyframes slide-up {
+  from {
+    transform: translateY(100%);
+  }
 }
 @keyframes fade {
   from {

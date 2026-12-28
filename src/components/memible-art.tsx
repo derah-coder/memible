@@ -132,11 +132,11 @@ export function SideSun() {
 }
 
 /** The sun behind the cards on "What's on your mind?" */
-export function AskSun() {
+export function RisingSun() {
   const rays = [18, 30, 22, 36, 26, 34, 24, 36, 20, 30, 18];
   return (
     <svg
-      className="ask-sun"
+      className="rising-sun"
       viewBox="0 0 350 160"
       preserveAspectRatio="xMidYMax meet"
       aria-hidden="true"

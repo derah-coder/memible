@@ -1,27 +1,23 @@
 import { Minus } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 import { SmallSun, Speaker } from "./icons";
-import { ScreenTop, Sheet } from "./ui-kit";
+import { Sheet, TabTop } from "./ui-kit";
 import { backLabel, capitalize, dateLabel, dayKey, monthLabel } from "@/lib/days";
 import { bundleOf, nameIn, type Progress } from "@/lib/plan";
 import { isByHeart, isWaiting } from "@/lib/schedule";
 import type { Verse } from "@/lib/verses";
-import { playSound, setSounds, soundsOn } from "@/lib/sounds";
 import { getReady, readAloud } from "@/lib/voice";
 import { wordsOf } from "@/lib/words";
 
 type Props = {
   progress: Progress;
   today: Date;
-  /** The backup button. */
-  corner: ReactNode;
   onSay: (verse: Verse) => void;
   onRemove: (verse: Verse) => void;
-  onClose: () => void;
 };
 
 export function MyVersesScreen(props: Props) {
-  const { progress, today, onSay, onRemove, onClose } = props;
+  const { progress, today, onSay, onRemove } = props;
   const [removing, setRemoving] = useState(false);
   const [openId, setOpenId] = useState<string | undefined>();
   const { verses, queue } = progress;
@@ -63,11 +59,8 @@ export function MyVersesScreen(props: Props) {
 
   return (
     <div className="my-screen">
-      <ScreenTop
+      <TabTop
         title="My verses"
-        closeLabel="Back to today’s cards"
-        onClose={onClose}
-        corner={props.corner}
         action={
           verses.length > 0 && (
             <button
@@ -121,7 +114,6 @@ export function MyVersesScreen(props: Props) {
           </section>
         )}
         {verses.length === 0 && <p className="no-verses">No verses yet.</p>}
-        <SoundSwitch />
       </div>
       {open && (
         <VerseSheet
@@ -137,22 +129,6 @@ export function MyVersesScreen(props: Props) {
         />
       )}
     </div>
-  );
-}
-
-/** The little sounds for getting something right. */
-function SoundSwitch() {
-  const [on, setOn] = useState(soundsOn);
-  const change = () => {
-    setSounds(!on);
-    setOn(!on);
-    if (!on) playSound("right");
-  };
-  return (
-    <button type="button" className="sound-switch" role="switch" aria-checked={on} onClick={change}>
-      Sounds
-      <span aria-hidden="true">{on ? "On" : "Off"}</span>
-    </button>
   );
 }
 

@@ -1,4 +1,3 @@
-import type { ReactNode } from "react";
 import { ComingBack } from "./coming-back";
 import { FullSun, PassageSun } from "./memible-art";
 import { backLabel, dateLabel, dayKey } from "@/lib/days";
@@ -19,7 +18,6 @@ function wordsLine({ words, best }: ReturnType<typeof wordsSaid>): string {
 }
 
 type Props = {
-  nav: ReactNode;
   progress: Progress;
   today: Date;
   /** Nothing when there is no verse to say yet. */
@@ -28,7 +26,7 @@ type Props = {
   onLeave: (verse: Verse) => void;
 };
 
-export function AllDoneScreen({ nav, progress, today, onMore, onStart, onLeave }: Props) {
+export function AllDoneScreen({ progress, today, onMore, onStart, onLeave }: Props) {
   const todayKey = dayKey(today);
   const said = progress.verses.filter((verse) => verse.lastSaid === todayKey);
   const words = said.flatMap((verse) => wordsOf(verse.text));
@@ -38,7 +36,6 @@ export function AllDoneScreen({ nav, progress, today, onMore, onStart, onLeave }
   const count = wordsSaid(progress, today);
   return (
     <div className={`all-done ${offered ? "has-next" : ""}`}>
-      <header className="topbar">{nav}</header>
       <FullSun
         words={words.length > 0 ? words : QUIET_DAY}
         extra={extraTurns(progress.verses, today)}

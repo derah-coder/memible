@@ -1,7 +1,8 @@
-import { Check, ChevronLeft } from "lucide-react";
+import { ChevronLeft, ChevronRight, CloudUpload } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Book, Sunrise } from "./memible-art";
 import { Sheet } from "./ui-kit";
+import { RowText } from "./you-screen";
 import type { BackupControls } from "@/hooks/use-backup";
 import { countVerses, waitingFor } from "@/lib/backup";
 import { BackupError } from "@/lib/cloud";
@@ -323,8 +324,8 @@ export function RestoreScreen(props: {
   );
 }
 
-/** The pill at the top of My verses, and what it opens. */
-export function BackupPill(props: {
+/** The line about the backup on You, and what it opens. */
+export function BackupRow(props: {
   backup: BackupControls;
   progress: Progress;
   onStart: () => void;
@@ -358,15 +359,15 @@ export function BackupPill(props: {
     <>
       <button
         type="button"
-        className="top-pill"
+        className="row"
         onClick={() => (backup.email ? setOpen(true) : props.onStart())}
       >
-        <span>
-          {backup.email && !backup.unsaved && (
-            <Check size={18} strokeWidth={3.4} aria-hidden="true" />
-          )}
-          {!backup.email ? "Back up" : backup.unsaved ? "Backing up" : "Backed up"}
-        </span>
+        <RowText
+          Icon={CloudUpload}
+          title={!backup.email ? "Back up" : backup.unsaved ? "Backing up" : "Backed up"}
+          hint={backup.email ?? "If you ever lose your phone"}
+        />
+        <ChevronRight size={20} strokeWidth={2.6} aria-hidden="true" />
       </button>
       {open && backup.email && (
         <Sheet label="Backup" onClose={close}>

@@ -1,13 +1,17 @@
 import { ChevronRight } from "lucide-react";
 import { useState } from "react";
-import { AskSun } from "./memible-art";
-import { ActionBar, NoInternet, ScreenTop, Tick } from "./ui-kit";
+import { RisingSun } from "./memible-art";
+import { ActionBar, NoInternet, ScreenTop, TabTop, Tick } from "./ui-kit";
 import type { Picked } from "./add-screen";
 import { useVerses } from "@/hooks/use-bible";
 import { ideas, soundsInDanger, topicFor, topics } from "@/lib/picks";
 
 /** "What's on your mind?": in their own words, or one of four cards. */
-export function AskScreen(props: { onTopic: (id: string) => void; onClose: () => void }) {
+export function AskScreen(props: {
+  onTopic: (id: string) => void;
+  /** Left out when the bar at the bottom shows. */
+  onClose: (() => void) | undefined;
+}) {
   const { onTopic, onClose } = props;
   const [typed, setTyped] = useState("");
   const [answer, setAnswer] = useState<"none" | "help" | undefined>();
@@ -22,7 +26,11 @@ export function AskScreen(props: { onTopic: (id: string) => void; onClose: () =>
   };
   return (
     <div className="ask-screen">
-      <ScreenTop title="What’s on your mind?" closeLabel="Back to add verses" onClose={onClose} />
+      {onClose ? (
+        <ScreenTop title="What’s on your mind?" closeLabel="Back" onClose={onClose} />
+      ) : (
+        <TabTop title="What’s on your mind?" />
+      )}
       <form
         onSubmit={(event) => {
           event.preventDefault();
@@ -55,7 +63,7 @@ export function AskScreen(props: { onTopic: (id: string) => void; onClose: () =>
           </p>
         )}
       </form>
-      <AskSun />
+      <RisingSun />
       {answer === "help" ? (
         <section className="help-card" aria-live="polite">
           <h2>Please talk to someone now</h2>
