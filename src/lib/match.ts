@@ -2,6 +2,10 @@
  * Lines up what the phone heard with the words of a verse, so a skipped or changed word is
  * noticed without the rest falling out of place.
  */
+import { soundOf, soundsApart } from "./sound";
+
+/** What the phone heard, in pieces, each with its best guess first and then its other guesses. */
+export type Heard = string[][];
 export type HeardState = "said" | "close" | "changed" | "missed" | "waiting";
 export type HeardWord = { word: string; state: HeardState; heard: string };
 export type Match = {
@@ -25,7 +29,7 @@ type Options = {
 const SAME_SOUND = [
   "to too two",
   "for four fore",
-  "there their theyre",
+  "there their theyre theirs",
   "no know now",
   "knew new",
   "a one won",
@@ -114,6 +118,12 @@ const SPELLED_OUT: Record<string, string> = {
   "isn't": "is not",
   "it's": "it is",
   "that's": "that is",
+  "there's": "there is",
+  "here's": "here is",
+  "who's": "who is",
+  "what's": "what is",
+  "she's": "she is",
+  "let's": "let us",
   cannot: "can not",
   whoever: "who ever",
 };
@@ -132,23 +142,6 @@ export function spokenWords(text: string): string[] {
     .filter(Boolean);
 }
 
-/** How many letters differ. */
-function distance(a: string, b: string): number {
-  let row = Array.from({ length: b.length + 1 }, (_, i) => i);
-  for (let i = 1; i <= a.length; i++) {
-    const next = [i];
-    for (let j = 1; j <= b.length; j++) {
-      next[j] = Math.min(
-        (row[j] ?? 0) + 1,
-        (next[j - 1] ?? 0) + 1,
-        (row[j - 1] ?? 0) + (a[i - 1] === b[j - 1] ? 0 : 1),
-      );
-    }
-    row = next;
-  }
-  return row[b.length] ?? 0;
-}
-
 const stem = (word: string) =>
   word.replace(/ie[ds]$/, "y").replace(/(ings?|ed|es|s|eth|est|d)$/, "");
 
@@ -156,22 +149,78 @@ const stem = (word: string) =>
 function difference(heard: string, wanted: string): number {
   const group = soundGroup.get(heard);
   if (heard === wanted || (group !== undefined && group === soundGroup.get(wanted))) return 0;
+  if (isMixedUp(heard, wanted)) return 1;
   const shortest = Math.min(heard.length, wanted.length);
   if (shortest >= 3 && stem(heard) === stem(wanted)) return 0.2;
-  if (shortest >= 4 && distance(heard, wanted) <= (shortest >= 7 ? 2 : 1)) return 0.3;
-  return 1;
+  const isSmall = SMALL.has(wanted);
+  // Another small word in its place: something was said there, and the phone guessed.
+  if (isSmall && SMALL.has(heard)) return 0.6;
+  const apart = unlike([heard], [wanted], isSmall ? ALIKE_SMALL : ALIKE);
+  return apart === undefined ? 1 : 0.3 + apart * 0.3;
+}
+
+/** This much of the sounds may differ, and it is still taken for the same words. */
+const ALIKE = 0.34;
+/** Small words are said so quickly that phones mostly guess them. */
+const ALIKE_SMALL = 0.5;
+/** Joined words have more sounds, so there this is also the most that may differ. */
+const ALIKE_JOINED = 0.9;
+/** How many words can run together: "theirs is" and "there's". */
+const JOINED: [heard: number, wanted: number][] = [
+  [1, 2],
+  [2, 1],
+  [2, 2],
+  [1, 3],
+  [3, 1],
+  [2, 3],
+  [3, 2],
+];
+
+const SMALL = new Set(
+  "a an the and or of in on at to for so as is are was be that this with by from but it if".split(
+    " ",
+  ),
+);
+
+/** They sound alike, but people swap them when they half remember, and phones hardly ever do. */
+const MIXED_UP = ["may might", "on upon", "in on"].map((line) => line.split(" "));
+const isMixedUp = (heard: string, wanted: string | undefined) =>
+  heard !== wanted && MIXED_UP.some((pair) => pair.includes(heard) && pair.includes(wanted ?? ""));
+
+/** How unlike two groups of words sound, or nothing when it is too much. */
+function unlike(heard: string[], wanted: string[], most = ALIKE): number | undefined {
+  if (heard.length === wanted.length && heard.some((word, i) => isMixedUp(word, wanted[i]))) {
+    return undefined;
+  }
+  const [a, b] = [heard.map(soundOf).join(""), wanted.map(soundOf).join("")];
+  const apart = soundsApart(a, b);
+  const isJoined = heard.length + wanted.length > 2;
+  if (apart > most * Math.max(a.length, b.length)) return undefined;
+  if (isJoined && apart > ALIKE_JOINED) return undefined;
+  return apart / Math.max(a.length, b.length);
 }
 
 const EXTRA = 0.8;
 const SKIP = 1;
 const SKIP_DONE = 0.01;
+/** Other guesses count for a little less, so the best one wins when both fit. */
+const OTHER_GUESS = 0.05;
 /** How close to the end other words can be taken for the ending. */
 const ENDING = 0.25;
-type Step = "both" | "extra" | "skip";
 const WORST: HeardState[] = ["said", "close", "changed", "missed", "waiting"];
 
+/** The best way so far to get to a word of the verse, and the last step on it. */
+type Way = {
+  cost: number;
+  back?: Way;
+  /** The words heard in this step, and how many words of the verse they were. */
+  heard: string[];
+  wanted: number;
+  state?: HeardState;
+};
+
 export function matchSpeech(
-  heardText: string,
+  heard: string | Heard,
   verse: string[],
   { done = [], over = false }: Options = {},
 ): Match {
@@ -183,56 +232,85 @@ export function matchSpeech(
       owner.push(i);
     }),
   );
-  const heard = spokenWords(heardText);
   const isDone = (j: number) => done.includes(owner[j] ?? -1);
-  const skipCost = (j: number) => (isDone(j) ? SKIP_DONE : SKIP);
-  const cost: number[][] = [];
-  const from: Step[][] = [];
-  for (let i = 0; i <= heard.length; i++) {
-    const costs = [i * EXTRA];
-    const steps: Step[] = ["extra"];
+
+  /** Skipping words of the verse, from the best way to the word before. */
+  const withSkips = (ways: Way[]): Way[] => {
     for (let j = 1; j <= wanted.length; j++) {
-      if (i === 0) {
-        costs[j] = (costs[j - 1] ?? 0) + skipCost(j - 1);
-        steps[j] = "skip";
-        continue;
-      }
-      const above = cost[i - 1] ?? [];
-      const both = (above[j - 1] ?? 0) + difference(heard[i - 1] ?? "", wanted[j - 1] ?? "");
-      const skip = (costs[j - 1] ?? 0) + skipCost(j - 1);
-      const extra = (above[j] ?? 0) + EXTRA;
-      costs[j] = Math.min(both, skip, extra);
-      steps[j] = both <= skip && both <= extra ? "both" : extra <= skip ? "extra" : "skip";
+      const before = ways[j - 1];
+      if (!before) continue;
+      const cost = before.cost + (isDone(j - 1) ? SKIP_DONE : SKIP);
+      if (cost < (ways[j]?.cost ?? Infinity))
+        ways[j] = { cost, back: before, heard: [], wanted: 1 };
     }
-    cost.push(costs);
-    from.push(steps);
+    return ways;
+  };
+
+  /** Carries every way on through one guess at the next piece. */
+  const through = (start: Way[], words: string[]): Way[] => {
+    const rows = [start];
+    for (let i = 1; i <= words.length; i++) {
+      const above = rows[i - 1] ?? [];
+      const word = words[i - 1] ?? "";
+      const ways = above.map((back): Way => ({
+        cost: back.cost + EXTRA,
+        back,
+        heard: [word],
+        wanted: 0,
+      }));
+      const offer = (j: number, way: Way) => {
+        if (way.cost <= (ways[j]?.cost ?? Infinity)) ways[j] = way;
+      };
+      for (let j = 1; j <= wanted.length; j++) {
+        const back = above[j - 1];
+        const how = difference(word, wanted[j - 1] ?? "");
+        const state = how === 0 ? "said" : how < 1 ? "close" : "changed";
+        if (back) offer(j, { cost: back.cost + how, back, heard: [word], wanted: 1, state });
+        for (const [many, of] of JOINED) {
+          const from = rows[i - many]?.[j - of];
+          if (!from || from.cost >= (ways[j]?.cost ?? Infinity)) continue;
+          const group = words.slice(i - many, i);
+          const apart = unlike(group, wanted.slice(j - of, j));
+          if (apart === undefined) continue;
+          const cost = from.cost + 0.1 * (many + of - 1) + apart;
+          offer(j, { cost, back: from, heard: group, wanted: of, state: "close" });
+        }
+      }
+      rows.push(withSkips(ways));
+    }
+    return rows[words.length] ?? start;
+  };
+
+  let ways = withSkips([{ cost: 0, heard: [], wanted: 0 }]);
+  for (const guesses of typeof heard === "string" ? [[heard]] : heard) {
+    const start = ways;
+    const [first = [], ...others] = guesses.map((guess) => through(start, spokenWords(guess)));
+    ways = [...first];
+    for (const other of others) {
+      other.forEach((way, j) => {
+        if (way.cost + OTHER_GUESS < (ways[j]?.cost ?? Infinity)) ways[j] = way;
+      });
+    }
   }
 
   // The verse may not be finished, so find the place that fits what was heard best.
-  const last = cost[heard.length] ?? [];
   let end = over ? wanted.length : 0;
   for (let j = 1; j <= wanted.length && !over; j++) {
-    if ((last[j] ?? 0) < (last[end] ?? 0) - 1e-9) end = j;
+    if ((ways[j]?.cost ?? 0) < (ways[end]?.cost ?? 0) - 1e-9) end = j;
   }
   const parts = wanted.map((_, j) => ({
     state: (j >= end ? "waiting" : isDone(j) ? "said" : "missed") as HeardState,
     heard: "",
   }));
   let after = 0; // Words heard since the last one that fits.
-  for (let i = heard.length, j = end; i > 0 || j > 0;) {
-    const step = from[i]?.[j];
-    if (step === "both") {
-      const how = difference(heard[i - 1] ?? "", wanted[j - 1] ?? "");
-      parts[j - 1] = {
-        state: how === 0 ? "said" : how < 1 ? "close" : "changed",
-        heard: heard[i - 1] ?? "",
-      };
-      i--;
-      j--;
-    } else if (step === "extra") {
-      if (j === end) after++;
-      i--;
-    } else j--;
+  let j = end;
+  for (let way = ways[end]; way?.back; way = way.back) {
+    if (way.state) {
+      for (let k = j - way.wanted; k < j; k++) {
+        parts[k] = { state: way.state, heard: k === j - way.wanted ? way.heard.join(" ") : "" };
+      }
+    } else if (way.wanted === 0 && j === end) after++;
+    j -= way.wanted;
   }
 
   const words = verse.map((word, i): HeardWord => {

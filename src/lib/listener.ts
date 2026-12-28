@@ -2,14 +2,15 @@
  * Listens through the browser's own speech recognition. Browsers differ a lot here: some stop
  * after every pause, some send the whole sentence again each time, some don't have it at all.
  */
-import { spokenWords } from "./match";
+import { spokenWords, type Heard } from "./match";
 
-type Heard = ArrayLike<ArrayLike<{ transcript: string }>>;
+type Results = ArrayLike<ArrayLike<{ transcript: string }>>;
 interface Recognition {
   lang: string;
   continuous: boolean;
   interimResults: boolean;
-  onresult: ((event: { results: Heard }) => void) | null;
+  maxAlternatives: number;
+  onresult: ((event: { results: Results }) => void) | null;
   onerror: ((event: { error: string }) => void) | null;
   onsoundstart: (() => void) | null;
   onend: (() => void) | null;
@@ -34,7 +35,7 @@ export function canListen(): boolean {
 
 type Events = {
   /** Everything heard so far. */
-  heard: (text: string) => void;
+  heard: (heard: Heard) => void;
   /** Sound but no words, or nothing for a while. */
   trouble: (kind: "loud" | "quiet") => void;
   /** The microphone is off, or this browser can't listen after all. */
@@ -42,20 +43,35 @@ type Events = {
 };
 
 /** Some phones send each result as the whole sentence so far, others send it in pieces. */
-function joinResults(results: Heard): string {
-  const pieces: string[] = [];
+export function joinResults(results: Results): Heard {
+  const pieces: Heard = [];
   for (const result of Array.from(results)) {
-    const text = result[0]?.transcript.trim() ?? "";
+    const guesses = Array.from(result, ({ transcript }) => transcript.trim()).filter(Boolean);
+    const [text] = guesses;
     if (!text) continue;
-    const before = pieces[pieces.length - 1];
+    const before = pieces[pieces.length - 1]?.[0];
     const longer =
       before !== undefined && spokenWords(text).join(" ").startsWith(spokenWords(before).join(" "));
-    if (longer) pieces[pieces.length - 1] = text;
-    else pieces.push(text);
+    if (longer) pieces[pieces.length - 1] = guesses;
+    else pieces.push(guesses);
   }
-  return pieces.join(" ");
+  return pieces;
 }
 
+const best = (heard: Heard) => heard.map(([first]) => first).join(" ");
+
+/**
+ * Some iPhones start over with empty hands after a pause, and what was said before it is gone.
+ * Then there are suddenly far fewer words, and other ones than it began with.
+ */
+export function startsOver(before: Heard, now: Heard): boolean {
+  const [old, fresh] = [spokenWords(best(before)), spokenWords(best(now))];
+  if (old.length < 3 || fresh.length === 0 || fresh.length > old.length / 2) return false;
+  return fresh.some((word, i) => word !== old[i]);
+}
+
+/** How many guesses to ask for at each piece. */
+const GUESSES = 5;
 const LOUD_AFTER = 6000;
 const QUIET_AFTER = 12000;
 /** It starts by itself, so there is twice as long to think before the first word. */
@@ -66,8 +82,8 @@ const FINAL_WORDS = 1300;
 
 export class Listener {
   private recognition: Recognition | undefined;
-  private past = "";
-  private now = "";
+  private past: Heard = [];
+  private now: Heard = [];
   private wanted = false;
   private restarts = 0;
   private lastWord = 0;
@@ -77,8 +93,8 @@ export class Listener {
 
   constructor(private readonly events: Events) {}
 
-  get text(): string {
-    return `${this.past} ${this.now}`.trim();
+  get heard(): Heard {
+    return [...this.past, ...this.now];
   }
 
   /** Has to be called from a tap the first time, or phones refuse. */
@@ -93,7 +109,7 @@ export class Listener {
   }
 
   /** Stops, and waits a moment for the last words to come in. */
-  async stop(): Promise<string> {
+  async stop(): Promise<Heard> {
     this.wanted = false;
     clearInterval(this.watch);
     if (this.recognition) {
@@ -110,7 +126,7 @@ export class Listener {
     }
     this.keepPast();
     this.close();
-    return this.text;
+    return this.heard;
   }
 
   /** Stops at once. */
@@ -123,13 +139,13 @@ export class Listener {
 
   /** Forgets what was heard, for a new part or a new verse. */
   clear(): void {
-    this.past = "";
-    this.now = "";
+    this.past = [];
+    this.now = [];
   }
 
   private keepPast(): void {
-    this.past = this.text;
-    this.now = "";
+    this.past = this.heard;
+    this.now = [];
   }
 
   private close(): void {
@@ -155,13 +171,15 @@ export class Listener {
     mine.lang = /^en/.test(navigator.language) ? navigator.language : "en-US";
     mine.continuous = true;
     mine.interimResults = true;
+    mine.maxAlternatives = GUESSES;
     mine.onresult = (event) => {
-      const text = joinResults(event.results);
-      if (text === this.now) return;
-      this.now = text;
+      const now = joinResults(event.results);
+      if (JSON.stringify(now) === JSON.stringify(this.now)) return;
+      if (startsOver(this.now, now)) this.keepPast();
+      this.now = now;
       this.lastWord = Date.now();
       this.restarts = 0;
-      this.events.heard(this.text);
+      this.events.heard(this.heard);
     };
     mine.onsoundstart = () => {
       this.lastSound = Date.now();
@@ -194,7 +212,7 @@ export class Listener {
 
   private checkTrouble(): void {
     const now = Date.now();
-    const waited = (now - this.lastWord) / (this.text ? 1 : PATIENCE);
+    const waited = (now - this.lastWord) / (this.heard.length > 0 ? 1 : PATIENCE);
     if (this.lastSound > this.lastWord && waited > LOUD_AFTER) this.events.trouble("loud");
     else if (waited > QUIET_AFTER) this.events.trouble("quiet");
   }

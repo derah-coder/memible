@@ -86,7 +86,7 @@ export function usePractice(options: Options) {
 
   const finishListening = async () => {
     clearTimeout(settle.current);
-    const text = (await listener.current?.stop()) ?? "";
+    const text = (await listener.current?.stop()) ?? [];
     dispatch({ type: "finished", text });
     listener.current?.clear();
   };
@@ -165,7 +165,7 @@ export function usePractice(options: Options) {
         afterReading(false);
       } else if (state.phase === "checking") dispatch({ type: "show" });
       else if (state.phase === "listening") {
-        const ended = follow(state, listener.current?.text ?? "").endedElse;
+        const ended = follow(state, listener.current?.heard ?? []).endedElse;
         if (ended || state.said >= state.words.length) void finishListening();
         else {
           quiet();

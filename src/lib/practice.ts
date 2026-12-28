@@ -1,6 +1,6 @@
 /** Saying one verse, step by step. No browser here, so every path can be tested. */
 import { coveredBy, levelOf, type SayIt } from "./exercises";
-import { matchSpeech, type Match } from "./match";
+import { matchSpeech, type Heard, type Match } from "./match";
 import { levels, type Level } from "./schedule";
 import { bareWord, hiddenWords, plainWord, wordsOf } from "./words";
 
@@ -61,8 +61,8 @@ export type Action =
   | { type: "ask" }
   | { type: "listen" }
   | { type: "pause" }
-  | { type: "heard"; text: string }
-  | { type: "finished"; text: string }
+  | { type: "heard"; text: string | Heard }
+  | { type: "finished"; text: string | Heard }
   | { type: "trouble"; trouble: Practice["trouble"] }
   | { type: "blocked" }
   | { type: "type" }
@@ -122,7 +122,7 @@ function part(state: Practice): number[] {
 const upTo = (count: number) => Array.from({ length: count }, (_, i) => i);
 
 /** What was heard so far, next to the words to be said. */
-export function follow(state: Practice, text: string, over = false): Match {
+export function follow(state: Practice, text: string | Heard, over = false): Match {
   const places = part(state);
   return matchSpeech(
     text,
@@ -170,7 +170,7 @@ function finish(state: Practice): Practice {
 /** More words wrong than this share means the phone misheard, not that they forgot. */
 const TOO_MANY = 0.4;
 
-function judge(state: Practice, text: string): Practice {
+function judge(state: Practice, text: string | Heard): Practice {
   const places = part(state);
   const match = follow(state, text, true);
   const slips = match.words.flatMap((word, i) => {
