@@ -125,6 +125,33 @@ export function VerseWords({ words, look, numbers = {}, below, at }: Props) {
   );
 }
 
+/** "1 J" for 1 John: the number alone could be any of a few books. */
+const firstOf = (part: string) => (/^\d /.test(part) ? 3 : 1);
+
+/** The title, "Matthew 7:7–10", covered part by part once they have to say where it is from. */
+export function ReferenceWords({ parts, look }: { parts: string[]; look: WordLook[] }) {
+  const isCovered = look.some((one) => COVERED.includes(one));
+  const label = parts.map((part, i) => (COVERED.includes(look[i] ?? "open") ? "blank" : part));
+  const [book, chapter, verses] = parts.map((part, i) => (
+    <span key={i} className={`part is-${look[i] ?? "open"}`}>
+      <span className="word-box">
+        <span className="word-first">{part.slice(0, firstOf(part))}</span>
+        <span className="word-rest">{part.slice(firstOf(part))}</span>
+      </span>
+    </span>
+  ));
+  return (
+    <h1 className="reference" {...(isCovered ? { "aria-label": label.join(" ") } : {})}>
+      {book}{" "}
+      <span className="numbers">
+        {chapter}
+        {verses && <span className="colon">:</span>}
+        {verses}
+      </span>
+    </h1>
+  );
+}
+
 /** A long verse shows only its opening words on a card. */
 const LONG_PREVIEW = 26;
 

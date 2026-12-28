@@ -5,11 +5,19 @@ import { HalfSun, type RayTone } from "./memible-art";
 import { CardEdges, edgesFor, PracticeTop, resultOf } from "./practice-frame";
 import { panelHeight, PracticePanel, type SayResult } from "./practice-panel";
 import { Speaker } from "./icons";
-import { VerseWords, type WordLook } from "./verse-words";
+import { ReferenceWords, VerseWords, type WordLook } from "./verse-words";
 import { usePractice } from "@/hooks/use-practice";
 import { useVisibleHeight } from "@/hooks/use-visible-height";
 import type { SayIt } from "@/lib/exercises";
-import { covered, isMissed, isSlipped, lineFor, type Practice, type Way } from "@/lib/practice";
+import {
+  covered,
+  isMissed,
+  isNaming,
+  isSlipped,
+  lineFor,
+  type Practice,
+  type Way,
+} from "@/lib/practice";
 import type { Level } from "@/lib/schedule";
 import type { Piece } from "@/lib/goes";
 import type { Bar, Outcome } from "@/lib/sitting";
@@ -44,7 +52,8 @@ export function PracticeScreen(props: Props) {
   const { verse, today, suggested, bars, left } = props;
   const practice = usePractice(props);
   const { state } = practice;
-  const { phase, words } = state;
+  const { phase, words, length } = state;
+  const look = words.map((_, i) => lookOf(state, i));
   useVisibleHeight(phase === "typing");
 
   const missed = isMissed(state);
@@ -82,6 +91,7 @@ export function PracticeScreen(props: Props) {
   const edges = edgesFor(left);
   const choosing =
     !state.fixing &&
+    !isNaming(state) &&
     state.trouble !== "loud" &&
     state.trouble !== "other" &&
     (phase === "ready" ||
@@ -93,7 +103,11 @@ export function PracticeScreen(props: Props) {
   return (
     <div className={`practice phase-${phase}`}>
       <PracticeTop bars={bars} isRight={isDone && !missed} onClose={props.onClose} />
-      <h1>{verse.reference}</h1>
+      {words.length > length ? (
+        <ReferenceWords parts={words.slice(length)} look={look.slice(length)} />
+      ) : (
+        <h1>{verse.reference}</h1>
+      )}
       <div className="practice-sub">
         {choosing ? (
           <LevelPicker value={state.level} suggested={suggested} onChange={practice.setLevel} />
@@ -104,11 +118,11 @@ export function PracticeScreen(props: Props) {
         )}
       </div>
       <VerseWords
-        words={words}
-        look={words.map((_, i) => lookOf(state, i))}
+        words={words.slice(0, length)}
+        look={look.slice(0, length)}
         numbers={verse.numbers}
         below={tallest + edges * 10}
-        at={state.said}
+        at={Math.min(state.said, length - 1)}
       />
       <div className="deck" style={{ "--edges": edges } as CSSProperties}>
         {phase !== "typing" && <Sun state={state} onTap={practice.tapSun} />}
@@ -128,13 +142,17 @@ export function PracticeScreen(props: Props) {
 }
 
 function lookOf(state: Practice, i: number): WordLook {
-  const { phase, said, level, helped, slips } = state;
+  const { phase, said, level, helped, slips, length } = state;
   const over = phase === "done" || phase === "slip";
+  // The title says which verse it is until that is what they have to say.
+  const isTitle = i >= length && !over && !isNaming(state);
+  if (isTitle) return "open";
   const next = i === said && (phase === "listening" || phase === "typing");
   if (phase === "slip" && slips.some(({ at }) => at === i)) return "slip";
   const hidden = !over && i >= said && covered(state).has(i);
   if (hidden) {
-    if (level === "Letters" && !state.fixing) return next ? "letter-next" : "letter";
+    // The first number would give the whole chapter away.
+    if (level === "Letters" && !state.fixing && i <= length) return next ? "letter-next" : "letter";
     return next ? "boxed-next" : level === "Gaps" && !state.fixing ? "gap" : "boxed";
   }
   if (level === "Read" && !state.fixing && !over && phase !== "hearing" && i >= said) {

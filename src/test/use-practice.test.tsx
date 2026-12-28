@@ -34,7 +34,7 @@ class Microphone {
 
 const text = "I have hidden Your word in my heart that I might not sin against You.";
 const options = {
-  verse: { id: "PSA.119.11", version: "BSB" as const, text, hasVoice: true },
+  verse: { id: "PSA.119.11", reference: "", version: "BSB" as const, text, hasVoice: true },
   known: undefined,
   how: "Memory" as const,
   suggested: "Memory" as const,
@@ -60,10 +60,11 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-async function open() {
-  const { result, unmount } = renderHook(() => usePractice(options));
+async function open(heard = wrong, reference = "") {
+  const card = { ...options, verse: { ...options.verse, reference } };
+  const { result, unmount } = renderHook(() => usePractice(card));
   await wait(10);
-  act(() => Microphone.all.at(-1)!.hear(wrong));
+  act(() => Microphone.all.at(-1)!.hear(heard));
   return {
     now: () => result.current.state,
     sun: () => act(() => result.current.tapSun()),
@@ -99,4 +100,25 @@ it("stays off when they tapped Pause, or closed the card, meanwhile", async () =
   closed.unmount();
   await wait(60_000);
   expect(isOn()).toBe(false);
+});
+
+it("keeps listening for where it is from, and stops after that", async () => {
+  Microphone.last = "";
+  const { now } = await open(text, "Psalm 119:11");
+  await wait(5000);
+  expect(now()).toMatchObject({ phase: "listening", said: 15 });
+  expect(isOn()).toBe(true);
+  act(() => Microphone.all.at(-1)!.hear(`${text} Psalm 119:11`));
+  await wait(3000);
+  expect(now().phase).toBe("done");
+  expect(isOn()).toBe(false);
+});
+
+it("asks where it is from once the verse ended in other words, with the microphone on", async () => {
+  Microphone.last = "";
+  const { now } = await open(text.replace("You.", "him"), "Psalm 119:11");
+  expect(now().said).toBe(14);
+  await wait(3000);
+  expect(now()).toMatchObject({ phase: "listening", said: 15 });
+  expect(isOn()).toBe(true);
 });

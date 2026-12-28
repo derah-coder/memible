@@ -16,7 +16,7 @@ const SETTLE_ELSE = 2500;
 const LONGEST = 60_000;
 
 type Options = {
-  verse: Pick<Piece, "id" | "version" | "text" | "hasVoice">;
+  verse: Pick<Piece, "id" | "reference" | "version" | "text" | "hasVoice">;
   known: number | undefined;
   how: SayIt;
   suggested: Level;
@@ -32,8 +32,16 @@ type Options = {
 
 /** Connects the steps in lib/practice.ts to the microphone and the reading voice. */
 export function usePractice(options: Options) {
-  const [state, dispatch] = useReducer(practise, options, (first) =>
-    startPractice(first.verse.text, first.how, first.suggested, first.way, first.known),
+  const [state, dispatch] = useReducer(practise, options, ({ verse, how, suggested, way, known }) =>
+    // Half a verse isn't from anywhere yet, so only whole ones end with the reference.
+    startPractice(
+      verse.text,
+      how,
+      suggested,
+      way,
+      known,
+      verse.hasVoice ? verse.reference : undefined,
+    ),
   );
   const latest = useRef({ state, options });
   useEffect(() => {
@@ -119,9 +127,11 @@ export function usePractice(options: Options) {
       heard: (text) => {
         dispatch({ type: "heard", text });
         clearTimeout(settle.current);
-        const { finished, endedElse, lostAt } = follow(latest.current.state, text);
+        const { finished, endedElse, lostAt, isTurn } = follow(latest.current.state, text);
         if (finished || endedElse || lostAt !== undefined) {
           settle.current = setTimeout(() => void settleUp(), finished ? SETTLE : SETTLE_ELSE);
+        } else if (isTurn) {
+          settle.current = setTimeout(() => dispatch({ type: "turn" }), SETTLE_ELSE);
         }
       },
       trouble: (trouble) => dispatch({ type: "trouble", trouble }),
@@ -155,7 +165,7 @@ export function usePractice(options: Options) {
   const read = (from: number, slow: boolean) => {
     quiet();
     dispatch({ type: "play", from, slow });
-    stopReading.current = readAloud(verse, state.words, from, slow, {
+    stopReading.current = readAloud(verse, state.words.slice(0, state.length), from, slow, {
       onWord: (count) => dispatch({ type: "played", count }),
       onEnd: (heard) => {
         afterReading(heard);
@@ -226,7 +236,7 @@ export function usePractice(options: Options) {
       document.getElementById("next-word")?.focus();
     },
     hear: () => read(0, readsSlowly()),
-    changeSpeed: () => read(Math.min(state.played, state.words.length - 1), !state.slow),
+    changeSpeed: () => read(Math.min(state.played, state.length - 1), !state.slow),
     fix: () => {
       listener.current?.clear();
       dispatch({ type: "fix" });

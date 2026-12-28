@@ -8,6 +8,8 @@ import { soundOf, soundsApart } from "./sound";
 export type Heard = string[][];
 export type HeardState = "said" | "close" | "changed" | "missed" | "waiting";
 export type HeardWord = { word: string; state: HeardState; heard: string };
+/** A word that was heard, and where: which piece, which guess at it, and its place in that. */
+export type Extra = { word: string; piece: number; guess: number; at: number };
 export type Match = {
   words: HeardWord[];
   /** How many words have been passed, right or wrong. */
@@ -21,6 +23,8 @@ export type Match = {
    * is how many words were right before that.
    */
   lostAt: number | undefined;
+  /** What was said after the last word that fits. */
+  rest: Extra[];
 };
 
 type Options = {
@@ -139,6 +143,7 @@ export function spokenWords(text: string): string[] {
     .toLowerCase()
     .replace(/[’‘]/g, "'")
     .replace(/[-—–/]/g, " ")
+    .replace(/(\d)[:.](?=\d)/g, "$1 ") // "5:3" is two numbers.
     .split(/\s+/)
     .map((word) => word.replace(/[^a-z0-9']/g, "").replace(/^'+|'+$/g, ""))
     .filter(Boolean)
@@ -205,6 +210,18 @@ function unlike(heard: string[], wanted: string[], most = ALIKE): number | undef
   return apart / Math.max(a.length, b.length);
 }
 
+/**
+ * How unlike words are, worked out once for each place in the verse. Phones send everything again
+ * after every word, and in a long passage that is far too much to compare each time.
+ */
+let known = { verse: "", rows: new Map<string, number[]>() };
+function knownRow(verse: string, key: string): number[] {
+  if (known.verse !== verse) known = { verse, rows: new Map() };
+  const row = known.rows.get(key) ?? [];
+  known.rows.set(key, row);
+  return row;
+}
+
 const EXTRA = 0.8;
 const SKIP = 1;
 const SKIP_DONE = 0.01;
@@ -239,6 +256,8 @@ type Way = {
   heard: string[];
   wanted: number;
   state?: HeardState;
+  /** For a word that isn't in the verse. */
+  extra?: Extra;
 };
 
 export function matchSpeech(
@@ -255,6 +274,7 @@ export function matchSpeech(
     }),
   );
   const isDone = (j: number) => done.includes(owner[j] ?? -1);
+  const text = wanted.join(" ");
 
   /** Skipping words of the verse, from the best way to the word before. */
   const withSkips = (ways: Way[]): Way[] => {
@@ -269,7 +289,7 @@ export function matchSpeech(
   };
 
   /** Carries every way on through one guess at the next piece. */
-  const through = (start: Way[], words: string[]): Way[] => {
+  const through = (start: Way[], words: string[], piece: number, guess: number): Way[] => {
     const rows = [start];
     for (let i = 1; i <= words.length; i++) {
       const above = rows[i - 1] ?? [];
@@ -279,21 +299,26 @@ export function matchSpeech(
         back,
         heard: [word],
         wanted: 0,
+        extra: { word, piece, guess, at: i - 1 },
       }));
       const offer = (j: number, way: Way) => {
         if (way.cost <= (ways[j]?.cost ?? Infinity)) ways[j] = way;
       };
+      const alone = knownRow(text, word);
+      const joined = JOINED.map(([many, of]) => {
+        const group = words.slice(Math.max(0, i - many), i);
+        return { many, of, group, row: knownRow(text, `${group.join(" ")} ${of}`) };
+      });
       for (let j = 1; j <= wanted.length; j++) {
         const back = above[j - 1];
-        const how = difference(word, wanted[j - 1] ?? "");
+        const how = (alone[j] ??= difference(word, wanted[j - 1] ?? ""));
         const state = how === 0 ? "said" : how < 1 ? "close" : "changed";
         if (back) offer(j, { cost: back.cost + how, back, heard: [word], wanted: 1, state });
-        for (const [many, of] of JOINED) {
+        for (const { many, of, group, row } of joined) {
           const from = rows[i - many]?.[j - of];
           if (!from || from.cost >= (ways[j]?.cost ?? Infinity)) continue;
-          const group = words.slice(i - many, i);
-          const apart = unlike(group, wanted.slice(j - of, j));
-          if (apart === undefined) continue;
+          const apart = (row[j] ??= unlike(group, wanted.slice(j - of, j)) ?? Infinity);
+          if (apart === Infinity) continue;
           const cost = from.cost + 0.1 * (many + of - 1) + apart;
           offer(j, { cost, back: from, heard: group, wanted: of, state: "close" });
         }
@@ -304,9 +329,14 @@ export function matchSpeech(
   };
 
   let ways = withSkips([{ cost: 0, heard: [], wanted: 0 }]);
-  for (const guesses of typeof heard === "string" ? [[heard]] : heard) {
+  const pieces = typeof heard === "string" ? [[heard]] : heard;
+  for (const [piece, guesses] of pieces.entries()) {
     const start = ways;
-    const [first = [], ...others] = guesses.map((guess) => through(start, spokenWords(guess)));
+    // Many guesses only differ in their commas.
+    const texts = guesses.map((guess) => spokenWords(guess).join(" "));
+    const [first = [], ...others] = texts.map((guess, i) =>
+      texts.indexOf(guess) < i ? [] : through(start, guess ? guess.split(" ") : [], piece, i),
+    );
     ways = [...first];
     for (const other of others) {
       other.forEach((way, j) => {
@@ -324,7 +354,7 @@ export function matchSpeech(
     state: (j >= end ? "waiting" : isDone(j) ? "said" : "missed") as HeardState,
     heard: "",
   }));
-  let after = 0; // Words heard since the last one that fits.
+  const rest: Extra[] = []; // Words heard since the last one that fits.
   let [right, wrong] = [0, 0]; // Words heard that fit, and that don't.
   let [run, runStart] = [0, end]; // The words at the end that don't fit, and where they start.
   let isRun = true;
@@ -351,7 +381,7 @@ export function matchSpeech(
       for (let k = j - way.wanted; k < j; k++) {
         parts[k] = { state: way.state, heard: k === j - way.wanted ? way.heard.join(" ") : "" };
       }
-    } else if (way.wanted === 0 && j === end) after++;
+    } else if (way.extra && j === end) rest.unshift(way.extra);
     j -= way.wanted;
   }
 
@@ -374,7 +404,10 @@ export function matchSpeech(
   const left = words.filter(({ state }) => state === "waiting").length;
   const finished = final !== undefined && final !== "waiting" && final !== "missed";
   const endedElse =
-    left > 0 && left <= Math.max(2, verse.length * ENDING) && after > 0 && after >= left - 1;
+    left > 0 &&
+    left <= Math.max(2, verse.length * ENDING) &&
+    rest.length > 0 &&
+    rest.length >= left - 1;
   // Someone who named the verse first, say, is saying the right words by now.
   const isOther = wrong >= LOST && wrong > right && tail < BACK;
   const begun = lead >= BACK ? leadEnd : 0;
@@ -387,5 +420,6 @@ export function matchSpeech(
     finished,
     endedElse,
     lostAt: isLost ? (owner[lostFrom] ?? verse.length) : undefined,
+    rest,
   };
 }

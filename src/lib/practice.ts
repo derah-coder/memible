@@ -1,6 +1,7 @@
 /** Saying one verse, step by step. No browser here, so every path can be tested. */
 import { coveredBy, levelOf, type SayIt } from "./exercises";
-import { matchSpeech, type Heard, type Match } from "./match";
+import type { Heard } from "./match";
+import { matchCard, partsOf, typeParts, type CardMatch } from "./reference";
 import { levels, type Level } from "./schedule";
 import { bareWord, hiddenWords, plainWord, wordsOf } from "./words";
 
@@ -22,7 +23,10 @@ export type Slip = { at: number; heard: string };
 export type Trouble = "loud" | "quiet" | "other";
 
 export type Practice = {
+  /** The words of the verse, and then where it is from: the book, the chapter, the verses. */
   words: string[];
+  /** How many words the verse itself has. */
+  length: number;
   level: Level;
   suggested: Level;
   /** The words to leave out, when that isn't simply what the level leaves out. */
@@ -65,6 +69,7 @@ export type Action =
   | { type: "heard"; text: string | Heard }
   | { type: "finished"; text: string | Heard }
   | { type: "lost"; text: string | Heard }
+  | { type: "turn" }
   | { type: "trouble"; trouble: Practice["trouble"] }
   | { type: "blocked" }
   | { type: "type" }
@@ -88,13 +93,16 @@ export function startPractice(
   way: Way,
   /** For "Grow": where the new part starts. */
   known?: number,
+  /** To be said after the verse. A part of a verse has none. */
+  reference = "",
 ): Practice {
-  const words = wordsOf(text);
+  const verse = wordsOf(text);
   const blank: Practice = {
-    words,
+    words: [...verse, ...partsOf(reference)],
+    length: verse.length,
     level: levelOf[how],
     suggested,
-    hidden: coveredBy(words, how, known),
+    hidden: coveredBy(verse, how, known),
     task: TASK[how],
     phase: way === "check" ? "checking" : "ready",
     said: 0,
@@ -117,10 +125,23 @@ export function startPractice(
   return way === "type" ? practise(blank, { type: "type" }) : blank;
 }
 
+/** The parts of where it is from. */
+const places = ({ words, length }: Practice) => words.map((_, i) => i).slice(length);
+
+/** The verse is said, and now they say where it is from. */
+export function isNaming(state: Practice): boolean {
+  const { phase, said, length, words } = state;
+  const isOver = phase === "done" || phase === "slip" || phase === "hearing";
+  return !isOver && said >= length && length < words.length;
+}
+
 /** The words that are covered, whether or not they have been said yet. */
 export function covered(state: Practice): Set<number> {
   if (state.fixing) return new Set(state.fixing);
-  return state.hidden ? new Set(state.hidden) : hiddenWords(state.words, state.level);
+  const verse = state.hidden ?? hiddenWords(state.words.slice(0, state.length), state.level);
+  // With gaps the book still shows, and the numbers don't.
+  const named = state.level === "Read" ? [] : places(state).slice(state.level === "Gaps" ? 1 : 0);
+  return new Set([...verse, ...named]);
 }
 
 /** The words to be said this time: all of them, or only the part being fixed. */
@@ -131,12 +152,14 @@ function part(state: Practice): number[] {
 const upTo = (count: number) => Array.from({ length: count }, (_, i) => i);
 
 /** What was heard so far, next to the words to be said. */
-export function follow(state: Practice, text: string | Heard, over = false): Match {
-  const places = part(state);
-  return matchSpeech(
+export function follow(state: Practice, text: string | Heard, over = false): CardMatch {
+  const mine = part(state);
+  const wordsAt = (some: number[]) => some.map((i) => state.words[i] ?? "");
+  return matchCard(
     text,
-    places.map((i) => state.words[i] ?? ""),
-    { done: places.flatMap((at, i) => (state.given.includes(at) ? [i] : [])), over },
+    wordsAt(mine.filter((at) => at < state.length)),
+    wordsAt(mine.filter((at) => at >= state.length)),
+    { done: mine.flatMap((at, i) => (state.given.includes(at) ? [i] : [])), over },
   );
 }
 
@@ -180,16 +203,17 @@ function finish(state: Practice): Practice {
 const TOO_MANY = 0.4;
 
 function judge(state: Practice, text: string | Heard): Practice {
-  const places = part(state);
+  const mine = part(state);
   const match = follow(state, text, true);
   const slips = match.words.flatMap((word, i) => {
-    const at = places[i] ?? 0;
+    const at = mine[i] ?? 0;
     const wrong = word.state === "changed" || word.state === "missed" || word.state === "waiting";
     // Being shown a word already counts as help. When fixing, it has to come out right.
     return wrong && (state.fixing || !state.helped.includes(at)) ? [{ at, heard: word.heard }] : [];
   });
   if (slips.length === 0) return finish({ ...state, slips: [] });
-  if (!state.fixing && slips.length > Math.max(2, places.length * TOO_MANY)) {
+  const inVerse = slips.filter(({ at }) => at < state.length);
+  if (!state.fixing && inVerse.length > Math.max(2, state.length * TOO_MANY)) {
     return { ...state, phase: "ready", said: 0, given: [], begun: false, trouble: "other" };
   }
   return { ...state, phase: "slip", said: state.words.length, slips, trouble: undefined };
@@ -197,12 +221,12 @@ function judge(state: Practice, text: string | Heard): Practice {
 
 /** Other words came where the next ones should be. What was right stays done. */
 function lose(state: Practice, text: string | Heard): Practice {
-  const places = part(state);
+  const mine = part(state);
   const { words, lostAt = 0 } = follow(state, text);
   // Done another way before that, so it stays done.
-  let said = places[lostAt] ?? state.words.length;
+  let said = mine[lostAt] ?? state.words.length;
   while (state.given.includes(said)) said++;
-  const wrong = places.filter((at, i) => {
+  const wrong = mine.filter((at, i) => {
     const missed = /changed|missed/.test(words[i]?.state ?? "");
     return missed && i < lostAt && !state.given.includes(at);
   });
@@ -225,6 +249,7 @@ function typeWords(state: Practice, text: string, last: boolean): Practice {
     const typed = parts[i] ?? "";
     if (!plainWord(typed)) continue;
     if (next.phase === "done") return next;
+    if (isNaming(next)) return typePlace(next, parts.slice(i).join(" "), last);
     if (plainWord(typed) === plainWord(next.words[next.said] ?? "")) {
       next = moveTo(next, skipShown(next, next.said + 1));
     } else {
@@ -232,6 +257,15 @@ function typeWords(state: Practice, text: string, last: boolean): Practice {
     }
   }
   return next.phase === "done" ? next : { ...next, typed: "", wrong: false };
+}
+
+/** The book, the chapter and the verses, typed one by one or all together. */
+function typePlace(state: Practice, text: string, last: boolean): Practice {
+  const names = state.words.slice(state.length);
+  const from = state.said - state.length;
+  const { count, left, wrong } = typeParts(text, names, from, last || /\s$/.test(text));
+  const next = count > from ? moveTo(state, state.length + count) : state;
+  return next.phase === "done" ? next : { ...next, typed: left, wrong };
 }
 
 export function practise(state: Practice, action: Action): Practice {
@@ -258,9 +292,8 @@ export function practise(state: Practice, action: Action): Practice {
       return { ...state, phase: "ready", trouble: undefined };
     case "heard": {
       if (state.phase !== "listening") return state;
-      const places = part(state);
       const { reached } = follow(state, action.text);
-      const said = Math.max(state.said, places[reached] ?? state.words.length);
+      const said = Math.max(state.said, part(state)[reached] ?? state.words.length);
       if (said === state.said) return state.trouble ? { ...state, trouble: undefined } : state;
       return {
         ...state,
@@ -274,6 +307,10 @@ export function practise(state: Practice, action: Action): Practice {
       return state.phase === "listening" ? judge(state, action.text) : state;
     case "lost":
       return state.phase === "listening" ? lose(state, action.text) : state;
+    case "turn":
+      return state.phase === "listening" && state.said < state.length
+        ? { ...state, said: state.length, begun: true, trouble: undefined }
+        : state;
     case "trouble":
       return state.phase === "listening" ? { ...state, trouble: action.trouble } : state;
     case "blocked":
@@ -308,6 +345,14 @@ export function practise(state: Practice, action: Action): Practice {
     case "check":
       return { ...state, phase: "checking", typed: "", wrong: false, trouble: undefined };
     case "show":
+      // First the verse, then where it is from.
+      if (
+        state.level !== "Read" &&
+        state.said < state.length &&
+        part(state).some((at) => at >= state.length)
+      ) {
+        return { ...state, said: state.length, begun: true };
+      }
       return finish({ ...state, judged: true, eased: state.eased || usesMoreHelp(state) });
     case "hint": {
       const at = skipShown(state, state.said);
@@ -337,8 +382,13 @@ export function practise(state: Practice, action: Action): Practice {
       return { ...state, phase: "ready", played: 0, heard: state.heard || action.toEnd };
     case "fix": {
       // A few words around each slip, enough to say it as a phrase.
-      const near = (i: number) => state.slips.some(({ at }) => i >= at - 1 && i <= at + 2);
-      const fixing = state.words.map((_, i) => i).filter(near);
+      const inVerse = state.slips.filter(({ at }) => at < state.length);
+      const near = (i: number) => inVerse.some(({ at }) => i >= at - 1 && i <= at + 2);
+      const fixing = [
+        ...upTo(state.length).filter(near),
+        // Where it is from is always said as a whole.
+        ...(inVerse.length < state.slips.length ? places(state) : []),
+      ];
       const slipped = state.slips.map(({ at }) => at);
       return {
         ...state,
@@ -386,29 +436,62 @@ const TASK: Record<SayIt, string> = {
 
 /** The one quiet line under the reference: how they are saying it, then how it went. */
 export function lineFor(state: Practice): string {
-  const count = state.words.length;
+  const count = state.length;
+  const right = count - state.helped.filter((at) => at < count).length;
   const how = state.task;
   if (state.phase === "hearing") return "Listen, then say it";
   if (state.trouble === "loud") return "It’s too loud to hear you";
   if (state.trouble === "other") return "That didn’t match. Try again.";
   if (state.phase === "listening" && state.heard && !state.begun) return "Your turn";
+  if (isNaming(state)) return state.wrong ? "Not that one. Try again." : placeLine(state);
   if (state.phase === "checking") {
     return state.level === "Read" ? how : "Say it, then check the words";
   }
   if (state.wrong) return "Not that word. Try again.";
-  if (state.phase === "slip") return `${count - state.slips.length} of ${count} words`;
+  if (state.phase === "slip") return countLine(count - slipsInVerse(state).length, count);
   if (state.phase !== "done") return state.fixing ? "Just this part" : how;
   if (state.fixed) return "You fixed it";
   if (state.judged) return state.level === "Read" ? how : "Did you get every word?";
-  if (state.helped.length > 0) return `${count - state.helped.length} of ${count} words`;
-  return state.eased ? how : `All ${count} words`;
+  return state.eased && state.helped.length === 0 ? how : countLine(right, count);
+}
+
+const countLine = (right: number, count: number) =>
+  right === count ? `All ${count} words` : `${right} of ${count} words`;
+
+const slipsInVerse = ({ slips, length }: Practice) => slips.filter(({ at }) => at < length);
+
+/** What to say after the verse, in the words it is made of. */
+function placeLine({ words, length }: Practice): string {
+  const [, , verses] = words.slice(length);
+  if (verses === undefined) return "Now the book and chapter";
+  return `Now the book, chapter and verse${/\D/.test(verses) ? "s" : ""}`;
 }
 
 /** "You said “stored”", once a word came out differently. */
 export function slipLine(state: Practice): string {
   const [first] = state.slips;
   if (!first) return "";
-  if (state.slips.length > 1) return `${state.slips.length} words were different`;
+  const count = slipParts(state);
+  if (count > 1) {
+    const isMixed = slipsInVerse(state).length < state.slips.length;
+    return `${count} ${isMixed ? "parts" : "words"} were different`;
+  }
   if (first.heard) return `You said “${first.heard}”`;
+  if (first.at >= state.length) return `You left out “${placeOf(state)}”`;
   return `You left out “${bareWord(state.words[first.at] ?? "")}”`;
+}
+
+/** The parts of where it is from that went wrong, written together: "119:11". */
+function placeOf({ words, length, slips }: Practice): string {
+  const [book, chapter, verses] = words
+    .slice(length)
+    .map((part, i) => (slips.some(({ at }) => at === length + i) ? part : ""));
+  const numbers = [chapter, verses].filter(Boolean).join(":");
+  return [book, numbers].filter(Boolean).join(" ");
+}
+
+/** How many things there are to fix. Where it is from counts as one. */
+export function slipParts(state: Practice): number {
+  const inVerse = slipsInVerse(state).length;
+  return inVerse + (inVerse < state.slips.length ? 1 : 0);
 }

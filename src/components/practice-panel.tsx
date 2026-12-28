@@ -4,7 +4,7 @@ import { Speaker } from "./icons";
 import type { Result } from "./practice-frame";
 import type { PracticeControls } from "@/hooks/use-practice";
 import { canListen } from "@/lib/listener";
-import { isMissed, slipLine, type Practice } from "@/lib/practice";
+import { isMissed, isNaming, slipLine, slipParts, type Practice } from "@/lib/practice";
 
 export type SayResult = Result & { canFlip: boolean };
 
@@ -24,6 +24,11 @@ export function panelHeight(state: Practice, result: SayResult): number {
     default:
       return 108;
   }
+}
+
+function toType(state: Practice): string {
+  if (!isNaming(state)) return "Type the next word";
+  return `Type the ${["book", "chapter", "verse"][state.said - state.length] ?? "verse"}`;
 }
 
 /** A tap normally takes the cursor out of the box, and the keyboard closes. */
@@ -78,7 +83,7 @@ function Controls({ practice, hasVoice, result, onNext }: Props) {
       onMouseDown={keepKeyboard}
       onClick={practice.hint}
     >
-      Show next word
+      {isNaming(state) ? "Show next part" : "Show next word"}
     </button>
   );
 
@@ -187,7 +192,7 @@ function Controls({ practice, hasVoice, result, onNext }: Props) {
         >
           <div className="type-box">
             <label htmlFor="next-word" className="sr-only">
-              Type the next word
+              {toType(state)}
             </label>
             <input
               id="next-word"
@@ -198,7 +203,7 @@ function Controls({ practice, hasVoice, result, onNext }: Props) {
               autoCorrect="off"
               spellCheck={false}
               enterKeyHint="next"
-              placeholder="Type the next word"
+              placeholder={toType(state)}
               value={state.typed}
               onChange={(event) => practice.typed(event.target.value)}
             />
@@ -220,7 +225,7 @@ function Controls({ practice, hasVoice, result, onNext }: Props) {
         <>
           <h2 aria-live="polite">{slipLine(state)}</h2>
           <button type="button" className="panel-next" onClick={practice.fix}>
-            {state.slips.length > 1 ? "Fix those parts" : "Fix that part"}
+            {slipParts(state) > 1 ? "Fix those parts" : "Fix that part"}
           </button>
           <button type="button" className="panel-link" onClick={practice.wasRight}>
             I said it right

@@ -55,6 +55,36 @@
   font-size: 31px;
   line-height: 1.2;
 }
+/* The title gets covered too, once they have to say it. Its boxes are a little bigger than the
+   letters without moving them, and keep clear of the ":". */
+.reference .word-box {
+  padding: 1px 2px;
+  margin: 0 -2px;
+}
+.reference .is-boxed .word-box,
+.reference .is-gap .word-box,
+.reference .is-boxed-next .word-box,
+.reference .is-unsaid-next .word-box,
+.reference .is-slip .word-box {
+  box-shadow: none;
+}
+.reference .is-helped .word-box {
+  padding: 1px 0;
+  margin: 0;
+}
+.reference .numbers {
+  white-space: nowrap;
+}
+.reference .colon {
+  margin: 0 3px;
+}
+.reference .word-rest {
+  line-height: 1.05;
+}
+.reference .is-letter .word-rest,
+.reference .is-letter-next .word-rest {
+  margin-left: 0.04em;
+}
 .practice-sub {
   height: 50px;
   padding-top: 6px;
