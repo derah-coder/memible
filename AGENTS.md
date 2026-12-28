@@ -32,4 +32,6 @@ use the editor.
 ## Memible architecture
 - Use TanStack Start for the phone-first web app, with a centered phone-width desktop presentation.
 - Keep exact Bible text in src/lib/verses.ts, review rules in src/lib/schedule.ts, and palette in src/colors.css so they can evolve independently.
+- Each screen has its own file in src/components/; src/routes/index.tsx only decides which one shows and saves the result.
+- ?days=3 pretends it is 3 days later, for testing. It works on a separate copy of the progress and must never change the real one.
 - Access device persistence only through src/lib/progress.ts; no backend or microphone until explicitly requested.

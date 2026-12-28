@@ -3,7 +3,7 @@
 @import "tw-animate-css";
 @import "./colors.css";
 @theme inline {
-  --font-sans: 'Nunito', sans-serif;
+  --font-sans: "Nunito", sans-serif;
   --color-background: var(--paper);
   --color-foreground: var(--ink);
   --color-primary: var(--ink);
@@ -16,92 +16,739 @@
   --color-input: var(--blue-soft);
   --color-ring: var(--blue);
 }
-* { box-sizing: border-box; }
-body { margin: 0; background: var(--sky); color: var(--ink); font-family: 'Nunito', sans-serif; font-weight: 800; }
-button { font: inherit; color: inherit; cursor: pointer; border: 0; }
-button:focus-visible { outline: 3px solid var(--sun); outline-offset: 4px; }
-.phone { width: 100%; max-width: 390px; min-height: 100svh; margin: 0 auto; background: var(--paper); position: relative; overflow: hidden; }
-.home { padding: 22px 20px 36px; min-height: 844px; }
-.topbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 14px; }
-h1,h2,p { margin: 0; }
-h1,h2 { font-weight: 900; letter-spacing: -0.7px; }
-.topbar h1 { font-size: 23px; white-space: nowrap; }
-.nav-actions { display: flex; align-items: center; gap: 8px; }
-.my-verses { min-height: 44px; padding: 0 15px; background: var(--white); border-radius: 30px; font-size: 12px; box-shadow: 0 2px 8px color-mix(in srgb, var(--ink) 8%, transparent); }
-.add { width: 44px; height: 44px; background: var(--ink); color: var(--white); border-radius: 50%; display: grid; place-items: center; }
-.card-stack { padding-top: 0; }
-.back-card { width: 100%; height: 57px; margin-bottom: -2px; border-radius: 23px 23px 0 0; padding: 14px 20px 20px; background: var(--white); display: flex; align-items: center; justify-content: space-between; box-shadow: 0 -2px 13px color-mix(in srgb,var(--ink) 7%, transparent); font-size: 15px; text-align: left; }
-.back-reference { display: flex; align-items: center; gap: 10px; }
-.due-dot { width: 13px; height: 13px; background: var(--sun); border-radius: 50%; flex-shrink: 0; }
-.back-card small { font-size: 12px; color: var(--grey); }
-.front-card { position: relative; border-radius: 23px; background: var(--ink); color: var(--white); padding: 19px 18px 18px; min-height: 387px; box-shadow: 0 10px 18px color-mix(in srgb,var(--ink) 14%, transparent); display: flex; flex-direction: column; }
-.card-history { display: flex; justify-content: space-between; align-items: center; font-size: 12px; }
-.said-count { display: flex; align-items: center; gap: 9px; }
-.tally { width: 33px; height: 26px; color: var(--sun); }
-.front-card h2 { font-size: 37px; line-height: 1.15; margin-top: 24px; letter-spacing: -1.3px; }
-.mini-words { display: flex; justify-content: center; flex-wrap: wrap; gap: 6px; margin: 38px 0 42px; }
-.mini-words span { height: 11px; border-radius: 8px; background: var(--blue); }
-.levels { display: flex; align-items: center; justify-content: space-between; gap: 3px; }
-.level { background: transparent; border-radius: 24px; min-height: 44px; padding: 0 10px; font-size: 12px; color: var(--grey); white-space: nowrap; display: flex; align-items: center; gap: 4px; justify-content: center; }
-.front-card .levels { margin-top: auto; }
-.front-card .level { color: var(--blue-soft); }
-.level.selected { background: var(--ink); color: var(--white); }
-.front-card .level.selected { background: var(--white); color: var(--ink); }
-.suggestion { background: var(--sun); width: 7px; height: 7px; border-radius: 50%; }
-.gold-button { background: var(--sun); color: var(--ink); border-radius: 16px; width: 100%; min-height: 59px; font-weight: 900; font-size: 17px; margin-top: 7px; }
-.coming { margin-top: 31px; }
-.coming h2 { font-size: 14px; letter-spacing: 0; margin-bottom: 13px; }
-.coming-list { border-radius: 21px; overflow: hidden; }
-.coming-row { min-height: 56px; padding: 16px 20px; display: flex; align-items: center; justify-content: space-between; gap: 12px; background: var(--sky); border-radius: 21px 21px 0 0; font-size: 14px; margin-top: -5px; }
-.coming-row:first-child { margin-top: 0; }
-.coming-row:nth-child(2) { background: var(--blue-soft); }
-.coming-row:nth-child(3) { background: var(--blue-mid); }
-.coming-row small { font-size: 12px; white-space: nowrap; }
-.practice { min-height: 100svh; padding: 18px 20px 0; display: flex; flex-direction: column; }
-.practice-top { display: flex; justify-content: space-between; align-items: center; color: var(--grey); font-size: 12px; }
-.close { width: 44px; height: 44px; background: transparent; margin-left: -9px; display: grid; place-items: center; color: var(--ink); }
-.practice h1 { font-size: 30px; line-height: 1.2; margin: 3px 0 10px; }
-.practice .levels { margin: 0 -7px; }
-.word-area { margin-top: 35px; display: flex; gap: 7px 6px; flex-wrap: wrap; align-content: flex-start; line-height: 1.55; font-size: 29px; font-weight: 900; letter-spacing: -0.4px; }
-.word-box { display: inline-block; height: 45px; background: var(--blue-soft); border-radius: 11px; }
-.word-visible { display: inline-block; }
-.all-words { font-size: 14px; color: var(--grey); }
-.checked .word-area { margin-top: 47px; }
-.practice-bottom { margin-top: auto; padding-top: 36px; }
-.sun-button { display: block; background: transparent; width: 100%; height: 185px; position: relative; padding: 0; }
-.sun-art { display: block; width: 100%; height: 100%; overflow: visible; }
-.sun-fill { fill: var(--sun); }
-.ray-before { stroke: var(--sky); }
-.ray-after { stroke: var(--sun); }
-.sun-tick { stroke: var(--ink); fill: none; stroke-width: 7; stroke-linecap: round; stroke-linejoin: round; }
-.sun-label { position: absolute; bottom: 32px; left: 0; width: 100%; display: grid; justify-items: center; gap: 8px; font-size: 17px; font-weight: 900; }
-.checked .sun-button { height: 161px; }
-.bottom-panel { position: relative; background: var(--ink); color: var(--white); border-radius: 22px 22px 0 0; padding: 21px 18px 24px; margin-top: -1px; min-height: 115px; }
-.panel-edge { position: absolute; height: 20px; width: 100%; left: 0; top: -20px; background: var(--blue-soft); border-radius: 22px 22px 0 0; }
-.panel-edge.second { top: -10px; background: var(--blue-mid); }
-.panel-edge.third { top: 0; background: var(--blue); }
-.panel-content { position: relative; }
-.type-button { width: 100%; min-height: 50px; border: 2px solid var(--blue-mid); border-radius: 13px; background: transparent; color: var(--white); font-size: 14px; }
-.question { text-align: center; color: var(--blue-soft); font-size: 13px; margin-bottom: 5px; }
-.return-date { font-size: 24px; font-weight: 900; text-align: center; line-height: 1.2; margin-bottom: 14px; letter-spacing: -0.5px; }
-.missed-button { display: block; background: transparent; color: var(--white); text-decoration: underline; text-underline-offset: 4px; min-height: 44px; margin: 8px auto -7px; font-size: 13px; }
-.all-done { background: var(--sky); padding: 22px 20px 40px; min-height: 844px; }
-.all-done .topbar { justify-content: flex-end; }
-.done-sun { width: 280px; height: 280px; margin: 29px auto 20px; }
-.done-title { font-size: 32px; text-align: center; line-height: 1.2; letter-spacing: -1px; }
-.see-you { text-align: center; font-size: 19px; margin-top: 9px; }
-.all-done .coming { margin-top: 94px; }
-.all-done .coming-row:first-child { background: var(--white); }
-.splash { width: 100%; height: 100svh; min-height: 700px; padding: 0; display: block; background: var(--sky); text-align: center; position: relative; }
-.splash svg { width: 100%; height: 100%; position: absolute; inset: 0; }
-.splash-sun { animation: sunrise 1.3s cubic-bezier(.2,.7,.3,1) both; }
-.splash-name { position: absolute; top: 68%; width: 100%; color: var(--white); }
-.wordmark { font-size: 70px; line-height: 1; font-weight: 900; letter-spacing: -3px; }
-.logo-i { position: relative; }
-.logo-i::after { content: ''; position: absolute; width: 17px; height: 17px; border-radius: 50%; background: var(--sun); top: 12px; left: 4px; }
-.tagline { margin-top: 12px; font-size: 16px; letter-spacing: 0; }
-.toast { position: fixed; z-index: 20; bottom: 28px; left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--white); border-radius: 18px; padding: 15px 24px; box-shadow: 0 6px 20px color-mix(in srgb,var(--ink) 20%, transparent); font-size: 14px; white-space: nowrap; }
-@keyframes sunrise { from { transform: translateY(140px); } to { transform: translateY(0); } }
-@media (min-width: 600px) { .phone { min-height: 844px; margin: 40px auto; border-radius: 32px; box-shadow: 0 20px 70px color-mix(in srgb,var(--ink) 12%, transparent); } .practice { min-height: 844px; } .splash { height: 844px; } }
-@media (max-width: 359px) { .home,.practice,.all-done { padding-left: 15px; padding-right: 15px; } .topbar h1 { font-size: 20px; } .my-verses { padding: 0 10px; } .front-card h2 { font-size: 32px; } .level { padding: 0 7px; } }
-@media (prefers-reduced-motion: reduce) { *,*::before,*::after { animation: none !important; transition: none !important; } }
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--sky);
+  color: var(--ink);
+  font-family: "Nunito", ui-rounded, system-ui, sans-serif;
+  font-weight: 800;
+}
+h1,
+h2,
+p,
+ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+h1,
+h2 {
+  font-weight: 900;
+  letter-spacing: -0.025em;
+}
+button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  border: 0;
+  padding: 0;
+  background: none;
+}
+button:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
+}
+.front-card button:focus-visible,
+.panel button:focus-visible {
+  outline-color: var(--white);
+}
+
+/* The whole width on a phone, a phone-sized column on anything wider. */
+.phone {
+  position: relative;
+  width: 100%;
+  min-height: 100svh;
+  margin: 0 auto;
+  background: var(--paper);
+  overflow: hidden;
+}
+.home,
+.practice,
+.all-done {
+  --side: 20px;
+  display: flex;
+  flex-direction: column;
+  min-height: 100svh;
+  padding: 0 var(--side);
+}
+
+/* Splash */
+.splash {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100svh;
+  overflow: hidden;
+  background: var(--sky);
+}
+.splash:focus-visible {
+  outline-offset: -8px;
+}
+.splash svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.splash-sun {
+  animation: sunrise 1.3s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+.splash-rays {
+  transform-origin: 195px 452px;
+  animation: shine 0.6s 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+.splash-name {
+  position: absolute;
+  top: 69%;
+  left: 0;
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  color: var(--white);
+}
+.wordmark {
+  font-size: min(72px, 18.5vw);
+  line-height: 1;
+  font-weight: 900;
+  letter-spacing: -0.045em;
+  white-space: nowrap;
+}
+.logo-i {
+  position: relative;
+  display: inline-block;
+}
+.logo-dot {
+  position: absolute;
+  top: 0.03em;
+  left: 50%;
+  width: 0.25em;
+  height: 0.25em;
+  margin-left: -0.14em;
+  border-radius: 50%;
+  background: var(--sun);
+  animation: drop 0.5s ease-out 1.3s backwards;
+}
+.tagline {
+  color: var(--sky);
+  font-size: 19px;
+  line-height: 1.35;
+  font-weight: 700;
+}
+@keyframes sunrise {
+  from {
+    transform: translateY(190px);
+  }
+}
+@keyframes shine {
+  from {
+    opacity: 0;
+    transform: scale(0.7);
+  }
+}
+@keyframes drop {
+  0% {
+    transform: translateY(-26px);
+    opacity: 0;
+  }
+  60% {
+    transform: translateY(3px);
+    opacity: 1;
+  }
+}
+
+/* Top of home and all done */
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 22px 0 14px;
+}
+.topbar h1 {
+  font-size: min(28px, 7.2vw);
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.nav-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+.my-verses {
+  height: 46px;
+  padding: 0 15px;
+  border-radius: 23px;
+  background: var(--white);
+  font-size: 16px;
+  white-space: nowrap;
+  box-shadow: 0 1px 6px color-mix(in srgb, var(--ink) 12%, transparent);
+}
+.add {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: var(--ink);
+  color: var(--white);
+}
+
+/* Today's cards. Each card tucks well under the next, so no gap shows at the round corners. */
+.back-card {
+  --tuck: 28px;
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  width: 100%;
+  height: calc(56px + var(--tuck));
+  margin-bottom: calc(-1 * var(--tuck));
+  padding: 0 22px var(--tuck);
+  border-radius: 22px;
+  background: var(--white);
+  font-size: 18px;
+  text-align: left;
+  box-shadow: 0 -2px 10px color-mix(in srgb, var(--ink) 9%, transparent);
+}
+.due-dot {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--sun);
+}
+.back-reference {
+  flex: 1;
+}
+.back-ago {
+  color: var(--grey);
+  font-size: 15px;
+  font-weight: 700;
+}
+.front-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 392px;
+  padding: 18px;
+  border-radius: 22px;
+  background: var(--ink);
+  color: var(--white);
+  box-shadow:
+    0 -2px 10px color-mix(in srgb, var(--ink) 10%, transparent),
+    0 14px 30px color-mix(in srgb, var(--ink) 14%, transparent);
+}
+.card-history {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 24px;
+  padding: 0 4px;
+  font-size: 15px;
+  font-weight: 700;
+}
+.said-count {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.tally {
+  height: 24px;
+  fill: none;
+  stroke: var(--sun);
+  stroke-width: 3.6;
+  stroke-linecap: round;
+}
+.card-verse {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  text-align: center;
+}
+.card-verse h2 {
+  line-height: 1.1;
+  letter-spacing: -0.035em;
+  white-space: nowrap;
+}
+.preview {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: center;
+  justify-content: center;
+  gap: 0 6px;
+  min-height: 92px;
+  margin: 14px 0 10px;
+  padding: 0 6px;
+  font-size: 18px;
+  line-height: 1.3;
+}
+.preview > span {
+  display: inline-flex;
+  align-items: center;
+}
+.preview-read {
+  gap: 0 5px;
+  font-size: 17px;
+}
+.preview-letters {
+  gap: 2px 10px;
+  font-size: 21px;
+}
+.preview-memory > span {
+  min-height: 26px;
+}
+.preview-bar {
+  height: 12px;
+  border-radius: 6px;
+  background: var(--bar);
+}
+
+/* How much help. The pill is small, the area you tap is 44px tall. */
+.levels {
+  display: flex;
+  justify-content: space-between;
+}
+.level {
+  display: flex;
+  align-items: center;
+  height: 44px;
+}
+.level-pill {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 11px;
+  border-radius: 14px;
+  color: var(--grey);
+  font-size: 15px;
+  font-weight: 700;
+}
+.level[aria-pressed="true"] .level-pill {
+  background: var(--ink);
+  color: var(--white);
+}
+.front-card .level-pill {
+  color: var(--blue-soft);
+}
+.front-card .level[aria-pressed="true"] .level-pill {
+  background: var(--white);
+  color: var(--ink);
+}
+.suggestion {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--sun);
+}
+.gold-button {
+  flex: none;
+  width: 100%;
+  height: 62px;
+  margin-top: 6px;
+  border-radius: 16px;
+  background: var(--sun);
+  color: var(--ink);
+  font-size: 19px;
+  font-weight: 900;
+}
+
+/* Coming back. The last card runs off the bottom of the screen. */
+.coming {
+  --row: 46px;
+  --tuck: 24px;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  margin-top: 26px;
+}
+.coming h2 {
+  margin-bottom: 8px;
+  font-size: 17px;
+  line-height: 30px;
+  letter-spacing: -0.01em;
+}
+.coming ul {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+.coming li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  height: calc(var(--row) + var(--tuck));
+  margin-bottom: calc(-1 * var(--tuck));
+  padding: 0 22px var(--tuck);
+  border-radius: 18px 18px 0 0;
+  background: var(--sky);
+  font-size: 16px;
+  box-shadow: 0 -2px 10px color-mix(in srgb, var(--ink) 9%, transparent);
+}
+.coming li:last-child {
+  flex: 1 0 var(--row);
+  height: auto;
+  margin-bottom: 0;
+  padding-bottom: 0;
+  align-items: flex-start;
+  line-height: var(--row);
+}
+.coming li:nth-child(2) {
+  background: var(--blue-soft);
+}
+.coming li:nth-child(3) {
+  background: var(--blue-mid);
+}
+.coming li:nth-child(4) {
+  background: var(--blue);
+  color: var(--white);
+}
+.coming-date {
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* Practice */
+.practice {
+  --scale: 1;
+  --gap: 34px;
+}
+.practice-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 14px;
+  color: var(--grey);
+  font-size: 15px;
+}
+.close {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-left: -11px;
+  color: var(--ink);
+}
+.practice h1 {
+  margin-top: 4px;
+  font-size: 31px;
+  line-height: 1.2;
+}
+.practice-sub {
+  height: 50px;
+  padding-top: 6px;
+}
+/* Lines the first word up with the text above it. */
+.practice .levels {
+  margin-left: -11px;
+}
+.question {
+  color: var(--grey);
+  font-size: 17px;
+  line-height: 1.4;
+  font-weight: 700;
+}
+.word-area {
+  flex: 1 1 0;
+  margin: var(--gap) 0 12px;
+}
+.verse {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.19em 0.27em;
+  font-size: 37px;
+  line-height: 1.22;
+  font-weight: 800;
+  letter-spacing: -0.015em;
+}
+.word {
+  display: inline-flex;
+  align-items: baseline;
+}
+.word-box {
+  border-radius: 9px;
+}
+.word-rest {
+  display: inline-block;
+  line-height: 0.98;
+  border-radius: 7px;
+}
+.boxed .word-box {
+  background: var(--hidden);
+  box-shadow: 0 0 0 2px var(--hidden);
+  color: transparent;
+}
+.boxed .word-end {
+  color: transparent;
+}
+.boxed.keep-end .word-end {
+  color: inherit;
+}
+.letter .word-rest {
+  background: var(--sky);
+  color: transparent;
+}
+.unsaid {
+  color: var(--unsaid);
+}
+
+/* The sun sits on the edges of the cards still to come, and those sit on the panel. */
+.deck {
+  --sun-height: calc(160px * var(--scale));
+  --step: 10px;
+  position: relative;
+  flex: none;
+}
+.sun-button {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: var(--sun-height);
+  margin-bottom: calc(var(--edges) * var(--step));
+}
+.sun-button:disabled {
+  cursor: default;
+}
+.half-sun {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.sun-fill {
+  fill: var(--sun);
+}
+.ray-before {
+  fill: var(--sky);
+}
+.ray-after {
+  fill: var(--sun);
+}
+.half-sun rect {
+  transition: fill 0.3s;
+}
+.sun-tick {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.sun-mark {
+  position: absolute;
+  top: calc(82px * var(--scale));
+  left: 0;
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  font-size: max(16px, calc(18px * var(--scale)));
+  line-height: 1.2;
+  font-weight: 900;
+}
+.sun-mark svg {
+  width: calc(38px * var(--scale));
+  height: calc(38px * var(--scale));
+}
+.sun-button:disabled .sun-mark svg {
+  width: calc(54px * var(--scale));
+  height: calc(54px * var(--scale));
+}
+.edge {
+  position: absolute;
+  top: calc(var(--sun-height) + var(--at) * var(--step));
+  left: 0;
+  width: 100%;
+  height: 60px;
+  border-radius: 22px;
+}
+.edge-1 {
+  background: var(--sky);
+}
+.edge-2 {
+  background: var(--blue-soft);
+}
+.edge-3 {
+  background: var(--blue-mid);
+}
+.edge-4 {
+  background: var(--blue);
+}
+.panel {
+  position: relative;
+  padding: 20px 18px 0;
+  border-radius: 22px 22px 0 0;
+  background: var(--ink);
+  color: var(--white);
+  overflow: hidden;
+  transition: height 0.45s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.panel h2 {
+  margin: 2px 0 18px;
+  font-size: 28px;
+  line-height: 1.2;
+  text-align: center;
+  white-space: nowrap;
+}
+.type-button {
+  width: 100%;
+  height: 52px;
+  border: 2px solid var(--blue-mid);
+  border-radius: 14px;
+  font-size: 16px;
+}
+.next-button {
+  width: 100%;
+  height: 56px;
+  border-radius: 14px;
+  background: var(--white);
+  color: var(--ink);
+  font-size: 18px;
+}
+.missed-button {
+  width: 100%;
+  height: 48px;
+  font-size: 15px;
+  font-weight: 700;
+  text-decoration: underline;
+  text-decoration-color: var(--blue-mid);
+  text-underline-offset: 4px;
+}
+
+/* All done */
+.all-done {
+  background: var(--sky);
+}
+.full-sun {
+  flex: none;
+  width: 280px;
+  height: 280px;
+  margin: 0 auto;
+}
+.all-done h1 {
+  margin-top: 26px;
+  font-size: min(39px, 10vw);
+  line-height: 1.15;
+  letter-spacing: -0.035em;
+  text-align: center;
+  white-space: nowrap;
+}
+.see-you {
+  margin-top: 8px;
+  font-size: 23px;
+  line-height: 1.35;
+  text-align: center;
+}
+.all-done .coming {
+  --row: 54px;
+  margin-top: 60px;
+}
+.all-done .coming li:first-child {
+  background: var(--white);
+}
+
+.toast {
+  position: fixed;
+  z-index: 20;
+  bottom: 28px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 15px 24px;
+  border-radius: 18px;
+  background: var(--white);
+  color: var(--ink);
+  font-size: 16px;
+  white-space: nowrap;
+  box-shadow: 0 6px 20px color-mix(in srgb, var(--ink) 30%, transparent);
+}
+
+/* On a laptop the column fits the window, up to a full phone's height. */
+@media (min-width: 600px) {
+  .phone {
+    --screen: min(844px, calc(100svh - 48px));
+    width: 390px;
+    min-height: var(--screen);
+    margin: 24px auto;
+    border-radius: 32px;
+    box-shadow: 0 20px 70px color-mix(in srgb, var(--ink) 12%, transparent);
+  }
+  .home,
+  .practice,
+  .all-done {
+    min-height: var(--screen);
+  }
+  .splash {
+    height: var(--screen);
+  }
+  .wordmark {
+    font-size: 72px;
+  }
+}
+
+/* Short screens, including most phones once the browser's own bars are showing. */
+@media (max-height: 760px), (min-width: 600px) and (max-height: 830px) {
+  .practice {
+    --scale: 0.7;
+    --gap: 18px;
+  }
+  .practice-top {
+    padding-top: 6px;
+  }
+  .full-sun {
+    width: 220px;
+    height: 220px;
+  }
+  .all-done h1 {
+    margin-top: 10px;
+  }
+  .all-done .coming {
+    margin-top: 22px;
+  }
+}
+@media (max-height: 600px) {
+  .practice {
+    --scale: 0.5;
+    --gap: 8px;
+  }
+  .practice-top {
+    padding-top: 0;
+  }
+}
+@media (max-width: 350px) {
+  .home,
+  .practice,
+  .all-done {
+    --side: 14px;
+  }
+  .topbar h1 {
+    font-size: 21px;
+  }
+  .my-verses {
+    padding: 0 11px;
+    font-size: 15px;
+  }
+  .level-pill {
+    gap: 4px;
+    padding: 0 8px;
+    font-size: 14px;
+  }
+  .panel h2 {
+    font-size: 24px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

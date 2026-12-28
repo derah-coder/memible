@@ -1,6 +1,6 @@
 # Memible
 
-Implement exactly the screenshot and nothing else
+Memible helps you memorize Bible verses, and brings old ones back just before you'd forget them. Say today's verses with as much help as you need, and each one returns after 1 day, 3 days, 1 week, and so on, up to once a year.
 
 This project was built with [Lovable](https://lovable.dev).
 

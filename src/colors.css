@@ -1,11 +1,14 @@
 :root {
-  --paper: #FBF8F1;
-  --ink: #1D3461;
-  --sky: #DCE6F2;
-  --blue-soft: #B7CAE3;
-  --blue-mid: #86A3CD;
-  --blue: #4D6CA3;
-  --sun: #F4BD45;
-  --grey: #55637F;
-  --white: #FFFFFF;
+  --paper: #fbf8f1;
+  --ink: #1d3461;
+  --sky: #dce6f2;
+  --hidden: #c3d3e8;
+  --blue-soft: #b7cae3;
+  --blue-mid: #86a3cd;
+  --blue: #4d6ca3;
+  --sun: #f4bd45;
+  --grey: #55637f;
+  --unsaid: #6a7c9c;
+  --bar: #5876ab;
+  --white: #ffffff;
 }
