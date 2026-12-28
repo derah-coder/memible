@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { findVerses, referenceFor } from "../lib/bible";
+import { findVerses, referenceFor, versesOnHand } from "../lib/bible";
 import { books } from "../lib/books";
 import {
   firstVerses,
@@ -47,6 +47,8 @@ describe("The Bible text", () => {
     const found = await findVerses(ids);
     expect(found).toHaveLength(ids.length);
     for (const verse of found) expect(verse.text.length, verse.id).toBeGreaterThan(10);
+    // Out of date? Run scripts/keep-suggested.mjs.
+    expect(versesOnHand(ids)).toEqual(found);
   });
   it("words the demo verses exactly as the Bible does", async () => {
     const demo = demoVerses(new Date());

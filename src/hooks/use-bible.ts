@@ -1,11 +1,22 @@
-import { useEffect, useReducer, useState } from "react";
-import { findVerses, loadBook, referenceFor, tidyQuotes, type BibleVerse } from "@/lib/bible";
+import { useEffect, useMemo, useReducer, useState } from "react";
+import {
+  findVerses,
+  loadBook,
+  referenceFor,
+  tidyQuotes,
+  versesOnHand,
+  type BibleVerse,
+} from "@/lib/bible";
 
 /** Every verse of a chapter, once a book and chapter are chosen. */
 export function useChapter(book: string | undefined, chapter: number | undefined) {
   const [verses, setVerses] = useState<BibleVerse[]>([]);
   const [failed, setFailed] = useState(false);
   const [attempt, retry] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => {
+    // Starts on the book while they are still choosing a chapter.
+    if (book) loadBook(book).catch(() => undefined);
+  }, [book]);
   useEffect(() => {
     setVerses([]);
     setFailed(false);
@@ -37,22 +48,25 @@ export function useChapter(book: string | undefined, chapter: number | undefined
   return { verses, failed, retry };
 }
 
-/** The words of a known list of verses. */
+/** The words of a known list of verses. The ones Memible suggests are there straight away. */
 export function useVerses(ids: string[]) {
   const [verses, setVerses] = useState<BibleVerse[]>([]);
   const [failed, setFailed] = useState(false);
   const [attempt, retry] = useReducer((n: number) => n + 1, 0);
   const key = ids.join(" ");
+  const onHand = useMemo(() => versesOnHand(key.split(" ").filter(Boolean)), [key]);
   useEffect(() => {
     let live = true;
     setFailed(false);
+    if (onHand) return;
     findVerses(key.split(" ").filter(Boolean))
       .then((found) => live && setVerses(found))
       .catch(() => live && setFailed(true));
     return () => {
       live = false;
     };
-  }, [key, attempt]);
+  }, [key, onHand, attempt]);
+  if (onHand) return { verses: onHand, failed: false, retry };
   const ready = verses.length > 0 && verses.map((verse) => verse.id).join(" ") === key;
   return { verses: ready ? verses : [], failed, retry };
 }

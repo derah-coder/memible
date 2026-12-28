@@ -1,4 +1,5 @@
 import { books } from "./books";
+import suggested from "./suggested.json";
 
 /** Which Bible the words come from. */
 export type Version = "BSB" | "ESV";
@@ -61,6 +62,28 @@ export function loadBook(code: string): Promise<string[][]> {
   return book;
 }
 
+function verseFrom(id: string, text: string): BibleVerse {
+  const { book, chapter, verse } = placeOf(id);
+  return {
+    id,
+    reference: referenceFor(book, chapter, [verse]),
+    text: tidyQuotes(text),
+    version: "BSB",
+  };
+}
+
+/** Verses whose words came with the app, or nothing if any of them has to be loaded. */
+export function versesOnHand(ids: string[]): BibleVerse[] | undefined {
+  const words: Record<string, string | undefined> = suggested;
+  const found: BibleVerse[] = [];
+  for (const id of ids) {
+    const text = words[id];
+    if (!text) return undefined;
+    found.push(verseFrom(id, text));
+  }
+  return found;
+}
+
 /** Looks up verses by id, keeping their order. */
 export async function findVerses(ids: string[]): Promise<BibleVerse[]> {
   return Promise.all(
@@ -68,12 +91,7 @@ export async function findVerses(ids: string[]): Promise<BibleVerse[]> {
       const { book, chapter, verse } = placeOf(id);
       const text = (await loadBook(book))[chapter - 1]?.[verse - 1];
       if (!text) throw new Error(`No verse ${id}`);
-      return {
-        id,
-        reference: referenceFor(book, chapter, [verse]),
-        text: tidyQuotes(text),
-        version: "BSB",
-      };
+      return verseFrom(id, text);
     }),
   );
 }

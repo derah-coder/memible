@@ -104,7 +104,10 @@ export function usePractice(options: Options) {
     dispatch({ type: "play", from, slow });
     stopReading.current = readAloud(state.words, from, slow, {
       onWord: (count) => dispatch({ type: "played", count }),
-      onEnd: () => afterReading(true),
+      onEnd: (heard) => {
+        afterReading(heard);
+        if (!heard) options.onNotice("That didn’t play. Try again.");
+      },
     });
   };
   const afterReading = (toEnd: boolean) => {

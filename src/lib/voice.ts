@@ -10,7 +10,11 @@ function pace(word: string, slow: boolean): number {
   return (170 + 42 * letterCount(word)) * (slow ? 1.4 : 1);
 }
 
-type Playing = { onWord: (count: number) => void; onEnd: () => void };
+type Playing = {
+  onWord: (count: number) => void;
+  /** Says whether any of it was heard. */
+  onEnd: (heard: boolean) => void;
+};
 
 /** Starts reading at a word. Gives back a way to stop it. */
 export function readAloud(
@@ -41,7 +45,7 @@ export function readAloud(
   const end = () => {
     if (!live) return;
     stop();
-    onEnd();
+    onEnd(marked || count > from);
   };
   // Some phones never say they finished.
   const long = rest.reduce((sum, word) => sum + pace(word, slow), 0);
@@ -58,19 +62,30 @@ export function readAloud(
     );
   };
 
-  synth.cancel();
-  const speech = new SpeechSynthesisUtterance(text);
-  speech.lang = "en-US";
-  speech.rate = slow ? 0.65 : 0.9;
-  speech.onstart = () => step();
-  speech.onboundary = (event) => {
-    if (event.name && event.name !== "word") return;
-    marked = true; // The phone tells us, so stop guessing.
-    clearTimeout(timer);
-    move(from + text.slice(0, event.charIndex).split(" ").length);
+  const speak = (again: boolean) => {
+    const speech = new SpeechSynthesisUtterance(text);
+    speech.lang = "en-US";
+    speech.rate = slow ? 0.65 : 0.9;
+    speech.onstart = () => step();
+    speech.onboundary = (event) => {
+      if (event.name && event.name !== "word") return;
+      marked = true; // The phone tells us, so stop guessing.
+      clearTimeout(timer);
+      move(from + text.slice(0, event.charIndex).split(" ").length);
+    };
+    const over = () => {
+      if (!live) return;
+      if (marked || count > from || !again) return end();
+      // Voices sometimes drop the first thing they are given, so ask once more.
+      clearTimeout(timer);
+      timer = setTimeout(() => live && speak(false), 250);
+    };
+    speech.onend = over;
+    speech.onerror = over;
+    synth.speak(speech);
   };
-  speech.onend = end;
-  speech.onerror = end;
-  synth.speak(speech);
+  // Stopping when nothing is playing can swallow what comes next.
+  if (synth.speaking || synth.pending) synth.cancel();
+  speak(true);
   return stop;
 }
