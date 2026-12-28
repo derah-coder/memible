@@ -17,15 +17,18 @@ const SAME_SOUND = [
   "to too two",
   "for four fore",
   "there their theyre",
-  "no know",
+  "no know now",
   "knew new",
-  "one won",
+  "a one won",
   "son sun",
   "our hour are",
   "by buy bye",
   "be bee",
   "in inn",
   "i eye aye",
+  "o oh",
+  "us as",
+  "unto into onto",
   "see sea",
   "so sow sew",
   "him hymn",
@@ -66,21 +69,24 @@ const SAME_SOUND = [
 const soundGroup = new Map<string, number>();
 SAME_SOUND.forEach((line, group) => line.split(" ").forEach((word) => soundGroup.set(word, group)));
 
-const NUMBERS: Record<string, string> = {
-  0: "zero",
-  1: "one",
-  2: "two",
-  3: "three",
-  4: "four",
-  5: "five",
-  6: "six",
-  7: "seven",
-  8: "eight",
-  9: "nine",
-  10: "ten",
-  12: "twelve",
-  40: "forty",
-};
+const ONES =
+  "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split(
+    " ",
+  );
+const TENS = "twenty thirty forty fifty sixty seventy eighty ninety".split(" ");
+const PLACES: Record<string, string> = { "1st": "first", "2nd": "second", "3rd": "third" };
+
+/** Phones write "144,000" for what was said as words. */
+function numberWords(n: number): string {
+  if (n < 20) return ONES[n] ?? "";
+  if (n < 100) return `${TENS[Math.floor(n / 10) - 2]}${n % 10 ? ` ${ONES[n % 10]}` : ""}`;
+  const [size, name] = n < 1000 ? [100, "hundred"] : [1000, "thousand"];
+  const rest = n % size;
+  return `${numberWords(Math.floor(n / size))} ${name}${rest ? ` ${numberWords(rest)}` : ""}`;
+}
+const inWords = (word: string) =>
+  /^\d{1,6}$/.test(word) ? numberWords(Number(word)) : (PLACES[word] ?? word);
+
 const SPELLED_OUT: Record<string, string> = {
   "i'll": "i will",
   "i'm": "i am",
@@ -112,7 +118,7 @@ export function spokenWords(text: string): string[] {
     .split(/\s+/)
     .map((word) => word.replace(/[^a-z0-9']/g, "").replace(/^'+|'+$/g, ""))
     .filter(Boolean)
-    .flatMap((word) => (SPELLED_OUT[word] ?? NUMBERS[word] ?? word).split(" "))
+    .flatMap((word) => (SPELLED_OUT[word] ?? inWords(word)).split(" "))
     .map((word) => word.replace(/'/g, ""))
     .filter(Boolean);
 }
@@ -134,7 +140,8 @@ function distance(a: string, b: string): number {
   return row[b.length] ?? 0;
 }
 
-const stem = (word: string) => word.replace(/(ings?|ed|es|s|eth|est|d)$/, "");
+const stem = (word: string) =>
+  word.replace(/ie[ds]$/, "y").replace(/(ings?|ed|es|s|eth|est|d)$/, "");
 
 /** 0 is the same word, 1 is a different one. */
 function difference(heard: string, wanted: string): number {

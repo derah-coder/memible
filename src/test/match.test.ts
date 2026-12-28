@@ -34,6 +34,22 @@ describe("Lining up what was heard", () => {
       verse.map(() => "said"),
     );
   });
+  it("reads numbers the way phones write them", () => {
+    const verse = wordsOf("144,000 from all the tribes, ninety-nine sheep, a thousand years.");
+    const said = verse.map(() => "said");
+    expect(states("144,000 from all the tribes 99 sheep 1000 years", verse)).toEqual(said);
+    expect(
+      states(
+        "one hundred forty-four thousand from all the tribes 99 sheep a thousand years",
+        verse,
+      ),
+    ).toEqual(said);
+  });
+  it("forgives what phones really mishear", () => {
+    const verse = wordsOf("He replied, “O man, now faith is for us.”");
+    const heard = matchSpeech("he reply oh man no faith is for as", verse);
+    expect(heard.words.some(({ state }) => state === "changed" || state === "missed")).toBe(false);
+  });
   it("ignores talk that isn't the verse", () => {
     expect(matchSpeech("what's for dinner tonight", psalm).reached).toBeLessThan(2);
   });
