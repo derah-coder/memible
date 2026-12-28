@@ -1,81 +1,205 @@
-import { BookOpen, Volume2, VolumeX, type LucideIcon } from "lucide-react";
+import {
+  BookOpen,
+  ChevronRight,
+  CircleHelp,
+  Mic,
+  Repeat,
+  RotateCcw,
+  Snail,
+  Volume1,
+  Volume2,
+} from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { RisingSun } from "./memible-art";
-import { TabTop } from "./ui-kit";
+import { PickRow, RowGroup, RowText, SwitchRow } from "./rows";
+import { Sheet, TabTop } from "./ui-kit";
 import { countVerses } from "@/lib/backup";
-import { wordsSaid, type Progress } from "@/lib/plan";
+import { canListen } from "@/lib/listener";
+import { wordsSaid, type Progress, type Settings } from "@/lib/plan";
+import type { Way } from "@/lib/practice";
 import { isByHeart } from "@/lib/schedule";
 import { playSound, setSounds, soundsOn } from "@/lib/sounds";
+import type { Size } from "@/lib/verses";
+import { readsSlowly, setReadsSlowly } from "@/lib/voice";
 
-/** How far they have come, and the few things that can be set. */
+/** About how often one verse is practised on a day. */
+const SIZES: readonly (readonly [Size, string])[] = [
+  ["quick", "A little"],
+  ["full", "Normal"],
+  ["deep", "A lot"],
+];
+const TIMES: Record<Size, number> = { quick: 5, full: 12, deep: 18 };
+const WAYS: readonly (readonly [Way, string])[] = [
+  ["say", "Out loud"],
+  ["type", "Typing"],
+  ["check", "Check myself"],
+];
+
+/** How far they have come, and what can be set. Every change is saved straight away. */
 export function YouScreen(props: {
   progress: Progress;
   today: Date;
+  /** How they go through a verse now, which may have changed on a card. */
+  way: Way;
+  onSettings: (settings: Settings) => void;
+  onStartOver: () => void;
   /** The row about the backup, once that is set up. */
   backup: ReactNode;
+  isBackedUp: boolean;
 }) {
-  const { progress, today, backup } = props;
+  const { progress, today, way, onSettings } = props;
   const heart = progress.verses.filter(isByHeart);
+  const count = countVerses(progress);
   const figures: [count: number, label: string][] = [
-    [countVerses(progress), "verses"],
+    [count, "verses"],
     [countVerses({ ...progress, verses: heart }), "by heart"],
     [wordsSaid(progress, today).words, "words today"],
   ];
+  const { size = "full" } = progress.settings ?? {};
+  // A browser that can't listen isn't offered it.
+  const ways = canListen() ? WAYS : WAYS.filter(([one]) => one !== "say");
   return (
     <div className="you-screen">
       <TabTop title="You" />
       <RisingSun />
       <dl className="you-card">
-        {figures.map(([count, label]) => (
+        {figures.map(([number, label]) => (
           <div key={label}>
-            <dt>{count === 1 ? label.replace(/s\b/, "") : label}</dt>
-            <dd>{count}</dd>
+            <dt>{number === 1 ? label.replace(/s\b/, "") : label}</dt>
+            <dd>{number}</dd>
           </div>
         ))}
       </dl>
-      <div className="rows">
-        {backup}
-        <SoundRow />
+
+      <RowGroup label="Practice">
+        <PickRow
+          Icon={Repeat}
+          title="How much"
+          hint={`About ${TIMES[size]} times a verse`}
+          value={size}
+          options={SIZES}
+          onChange={(next) => onSettings({ size: next })}
+        />
+        <PickRow
+          Icon={Mic}
+          title="How you answer"
+          value={ways.some(([one]) => one === way) ? way : "check"}
+          options={ways}
+          onChange={(next) => onSettings({ way: next })}
+        />
+      </RowGroup>
+
+      <RowGroup label="Sounds">
+        <SoundRow kind="right" />
+        <SoundRow kind="miss" />
+      </RowGroup>
+
+      <RowGroup label="Bible">
         <div className="row">
-          <RowText Icon={BookOpen} title="Bible" hint="Berean Standard, read by Barry Hays" />
+          <RowText Icon={BookOpen} title="Berean Standard" hint="Read by Barry Hays" />
         </div>
-      </div>
+        <SlowRow />
+      </RowGroup>
+
+      <RowGroup label="Your verses">
+        {props.backup}
+        <HelpRow />
+        {count > 0 && (
+          <StartOverRow count={count} isBackedUp={props.isBackedUp} onYes={props.onStartOver} />
+        )}
+      </RowGroup>
     </div>
   );
 }
 
-/** The round icon, the name of the row and a line about it. */
-export function RowText(props: { Icon: LucideIcon; title: string; hint: string }) {
-  const { Icon, title, hint } = props;
+/** Turning one on plays it, so it is clear what it is. */
+function SoundRow({ kind }: { kind: "right" | "miss" }) {
+  const [on, setOn] = useState(() => soundsOn(kind));
+  return (
+    <SwitchRow
+      Icon={kind === "right" ? Volume2 : Volume1}
+      title={kind === "right" ? "When you get it right" : "When you miss"}
+      on={on}
+      onChange={(next) => {
+        setSounds(next, kind);
+        setOn(next);
+        if (next) playSound(kind === "right" ? "right" : "slip");
+      }}
+    />
+  );
+}
+
+function SlowRow() {
+  const [on, setOn] = useState(readsSlowly);
+  return (
+    <SwitchRow
+      Icon={Snail}
+      title="Read to me slowly"
+      on={on}
+      onChange={(next) => {
+        setReadsSlowly(next);
+        setOn(next);
+      }}
+    />
+  );
+}
+
+function StartOverRow(props: { count: number; isBackedUp: boolean; onYes: () => void }) {
+  const [open, setOpen] = useState(false);
+  const close = () => setOpen(false);
+  const verses = props.count === 1 ? "your verse" : `all ${props.count} verses`;
   return (
     <>
-      <span className="row-icon" aria-hidden="true">
-        <Icon size={20} strokeWidth={2.4} />
-      </span>
-      <span className="row-text">
-        <strong>{title}</strong>
-        <span>{hint}</span>
-      </span>
+      <button type="button" className="row" onClick={() => setOpen(true)}>
+        <RowText Icon={RotateCcw} title="Start over" />
+        <ChevronRight size={20} strokeWidth={2.6} aria-hidden="true" />
+      </button>
+      {open && (
+        <Sheet label="Start over" onClose={close}>
+          <h2 className="ask-title">Start over?</h2>
+          <p className="sheet-line">
+            This removes {verses} and everything you’ve learned
+            {props.isBackedUp ? ", here and in your backup" : ""}.
+          </p>
+          <button type="button" className="gold-button" onClick={close}>
+            Keep my verses
+          </button>
+          <button type="button" className="quiet-link" onClick={props.onYes}>
+            Start over
+          </button>
+        </Sheet>
+      )}
     </>
   );
 }
 
-/** The little sounds for getting something right. */
-function SoundRow() {
-  const [on, setOn] = useState(soundsOn);
-  const change = () => {
-    setSounds(!on);
-    setOn(!on);
-    if (!on) playSound("right");
-  };
+/** When a verse comes back, each time it was known. */
+const LADDER = ["1 day", "3 days", "1 week", "3 weeks", "2 months", "6 months", "1 year"];
+
+function HelpRow() {
+  const [open, setOpen] = useState(false);
+  const close = () => setOpen(false);
   return (
-    <button type="button" className="row" role="switch" aria-checked={on} onClick={change}>
-      <RowText
-        Icon={on ? Volume2 : VolumeX}
-        title="Sounds"
-        hint={on ? "When you get it right" : "Off"}
-      />
-      <span className="switch" aria-hidden="true" />
-    </button>
+    <>
+      <button type="button" className="row" onClick={() => setOpen(true)}>
+        <RowText Icon={CircleHelp} title="How Memible works" />
+        <ChevronRight size={20} strokeWidth={2.6} aria-hidden="true" />
+      </button>
+      {open && (
+        <Sheet label="How Memible works" onClose={close}>
+          <h2 className="ask-title">Verses come back</h2>
+          <p className="sheet-line">Each time you know one, it stays away longer.</p>
+          <ol className="ladder">
+            {LADDER.map((wait) => (
+              <li key={wait}>{wait}</li>
+            ))}
+          </ol>
+          <p className="sheet-line">Miss it, and you see it sooner.</p>
+          <button type="button" className="gold-button" onClick={close}>
+            Got it
+          </button>
+        </Sheet>
+      )}
+    </>
   );
 }

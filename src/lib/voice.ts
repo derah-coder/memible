@@ -13,6 +13,23 @@ const PATIENCE = 7000;
 const TICK = 60;
 const SLOW = 0.75;
 
+const SLOW_KEY = "memible-slow-voice";
+/** They chose the slower reading on the You screen. */
+export function readsSlowly(): boolean {
+  try {
+    return localStorage.getItem(SLOW_KEY) === "on";
+  } catch {
+    return false;
+  }
+}
+export function setReadsSlowly(slow: boolean): void {
+  try {
+    localStorage.setItem(SLOW_KEY, slow ? "on" : "off");
+  } catch {
+    // Private windows may refuse. It stays at the normal speed.
+  }
+}
+
 /** Phones keep recordings for good. Raise this when src/data/hays changes. */
 const EDITION = 1;
 const recordingOf = (id: string) => `/voice/${id}?v=${EDITION}`;

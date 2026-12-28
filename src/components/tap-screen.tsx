@@ -11,29 +11,34 @@ import {
   type TapIt,
   type Tapping,
 } from "@/lib/exercises";
-import type { Outcome } from "@/lib/sitting";
+import type { Piece } from "@/lib/goes";
+import type { Bar, Outcome } from "@/lib/sitting";
 import { playSound } from "@/lib/sounds";
 import type { Verse } from "@/lib/verses";
 
 /** How long the right one stays gold before the next choice. */
 const LOOK = 420;
+/** Shorter for single letters, of which there are many. */
+const LOOK_LETTER = 130;
 const PANEL = { choosing: 162, done: 154, byHeart: 192 };
 
 const TASK: Record<TapIt, string> = {
   Pick: "Tap the missing word",
   Next: "Tap what comes next",
+  First: "Tap each word’s first letter",
   Where: "", // The question is the title.
 };
 
 type Props = {
-  verse: Verse;
+  /** The verse, or the part of it to go through now. */
+  verse: Piece;
   /** All their verses, for wrong answers that look right. */
   verses: Verse[];
   exercise: TapIt;
   /** Which go it is, so the same exercise isn't the same twice. */
   seed: number;
   today: Date;
-  right: number;
+  bars: Bar[];
   left: number;
   outcome: (missed: boolean) => Outcome;
   onDone: (missed: boolean) => void;
@@ -43,7 +48,7 @@ type Props = {
 
 /** Practice without saying it: the words are tapped into place. */
 export function TapScreen(props: Props) {
-  const { verse, exercise, right, left } = props;
+  const { verse, exercise, bars, left } = props;
   const [state, setState] = useState(() => startTapping(verse, exercise, props.verses, props.seed));
   /** The right answer just tapped, held for a moment. */
   const [gold, setGold] = useState<string | undefined>();
@@ -67,12 +72,16 @@ export function TapScreen(props: Props) {
     setTold(`Right, “${option}”`);
     // Saved now, not after the pause, in case they leave. That also plays the sound for finishing.
     if (isTapDone(next)) props.onDone(isTapMissed(next));
-    else playSound("tap", state.step);
+    // Letters go up and start again, or a long verse would end on one high note.
+    else playSound("tap", exercise === "First" ? state.step % 8 : state.step);
     setGold(option);
-    timer.current = setTimeout(() => {
-      setGold(undefined);
-      setState(next);
-    }, LOOK);
+    timer.current = setTimeout(
+      () => {
+        setGold(undefined);
+        setState(next);
+      },
+      exercise === "First" ? LOOK_LETTER : LOOK,
+    );
   };
 
   const outcome = props.outcome(missed);
@@ -87,11 +96,7 @@ export function TapScreen(props: Props) {
 
   return (
     <div className={`practice tapping phase-${isDone ? "done" : "tapping"}`}>
-      <PracticeTop
-        done={right + (isDone && !missed ? 1 : 0)}
-        total={right + left}
-        onClose={props.onClose}
-      />
+      <PracticeTop bars={bars} isRight={isDone && !missed} onClose={props.onClose} />
       <h1>{reference}</h1>
       <p className="sr-only" role="status">
         {told}
@@ -104,6 +109,7 @@ export function TapScreen(props: Props) {
       <VerseWords
         words={words}
         look={words.map((_, i) => lookOf(state, i, open, gold !== undefined))}
+        numbers={exercise === "Where" && !isDone ? {} : verse.numbers}
         below={Math.max(PANEL.choosing, PANEL.done) + edges * 10}
         at={now?.at[0] ?? 0}
       />
@@ -119,7 +125,7 @@ export function TapScreen(props: Props) {
         <CardEdges count={edges} />
         <section className="panel" style={{ height }} aria-label="Practice controls">
           {now && !isDone ? (
-            <div className="options">
+            <div className={`options ${exercise === "First" ? "is-letters" : ""}`}>
               {now.options.map((option, i) => (
                 <button
                   key={i}

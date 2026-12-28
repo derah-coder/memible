@@ -1,8 +1,15 @@
 /**
- * The short sounds for getting something right. They are made here from plain notes, so there
- * is nothing to download, and they never play while the microphone is listening.
+ * The short sounds for getting something right, or not quite. They are made here from plain
+ * notes, so there is nothing to download, and they never play while the microphone is listening.
  */
-type Note = { pitch: number; at: number; long: number; loud?: number };
+type Note = {
+  pitch: number;
+  at: number;
+  long: number;
+  loud?: number;
+  /** How much of the note an octave higher is mixed in. A phone's speaker barely plays low ones. */
+  shine?: number;
+};
 export type Sound = "tap" | "wrong" | "right" | "slip" | "verse" | "day";
 
 const C = 523.25;
@@ -12,16 +19,16 @@ const up = (steps: number) => C * 2 ** (steps / 12);
 const SOUNDS: Record<Sound, Note[]> = {
   tap: [{ pitch: up(7), at: 0, long: 0.16 }],
   wrong: [
-    { pitch: up(-9), at: 0, long: 0.14 },
-    { pitch: up(-12), at: 0.1, long: 0.22 },
+    { pitch: up(-3), at: 0, long: 0.13, shine: 0.5 },
+    { pitch: up(-6), at: 0.09, long: 0.2, shine: 0.5 },
   ],
   right: [
     { pitch: up(7), at: 0, long: 0.16 },
     { pitch: up(12), at: 0.1, long: 0.42 },
   ],
   slip: [
-    { pitch: up(-1), at: 0, long: 0.18, loud: 0.7 },
-    { pitch: up(-5), at: 0.13, long: 0.34, loud: 0.7 },
+    { pitch: up(0), at: 0, long: 0.2, loud: 0.9, shine: 0.5 },
+    { pitch: up(-5), at: 0.15, long: 0.42, loud: 0.9, shine: 0.5 },
   ],
   verse: [
     { pitch: up(0), at: 0, long: 0.16 },
@@ -40,20 +47,30 @@ const SOUNDS: Record<Sound, Note[]> = {
   ],
 };
 const LOUD = 0.16;
+/** A phone takes a moment to switch from the microphone back to its speaker. */
+const PATIENCE = 1200;
 
 const KEY = "memible-sounds";
+const MISS_KEY = "memible-miss-sounds";
+/** The soft ones for a word that wasn't right. */
+const MISSES: Sound[] = ["wrong", "slip"];
 
-export function soundsOn(): boolean {
+/** The sounds for getting it right, or the soft ones for missing a word. */
+export function soundsOn(kind: "right" | "miss" = "right"): boolean {
   try {
-    return localStorage.getItem(KEY) !== "off";
+    const right = localStorage.getItem(KEY);
+    // Someone who turned them all off when there was one switch still hears none.
+    return ((kind === "miss" && localStorage.getItem(MISS_KEY)) || right) !== "off";
   } catch {
     return true;
   }
 }
 
-export function setSounds(on: boolean): void {
+export function setSounds(on: boolean, kind: "right" | "miss" = "right"): void {
   try {
-    localStorage.setItem(KEY, on ? "on" : "off");
+    // The other one stays as it is.
+    if (kind === "right") localStorage.setItem(MISS_KEY, soundsOn("miss") ? "on" : "off");
+    localStorage.setItem(kind === "miss" ? MISS_KEY : KEY, on ? "on" : "off");
   } catch {
     // Private windows may refuse. The sounds stay as they were.
   }
@@ -71,7 +88,7 @@ export function hushSounds(): void {
 
 /** Call this inside a tap: phones keep a page silent until it was tapped. */
 export function wakeSounds(): void {
-  if (!soundsOn() || typeof AudioContext === "undefined") return;
+  if (!(soundsOn() || soundsOn("miss")) || typeof AudioContext === "undefined") return;
   try {
     speaker ??= new AudioContext();
     if (speaker.state !== "running") void speaker.resume().catch(() => undefined);
@@ -82,7 +99,7 @@ export function wakeSounds(): void {
 
 /** `step` lifts it a little, so a few right taps in a row climb. */
 export function playSound(sound: Sound, step = 0): void {
-  if (!soundsOn()) return;
+  if (!soundsOn(MISSES.includes(sound) ? "miss" : "right")) return;
   wakeSounds();
   const to = speaker;
   if (!to) return;
@@ -94,7 +111,7 @@ export function playSound(sound: Sound, step = 0): void {
     if (mixer !== mine) return; // Hushed, or another sound came after it.
     const start = to.currentTime + 0.01;
     const lift = 2 ** (Math.min(step, 7) / 12);
-    for (const { pitch, at, long, loud = 1 } of SOUNDS[sound]) {
+    for (const { pitch, at, long, loud = 1, shine = 0.25 } of SOUNDS[sound]) {
       const volume = to.createGain();
       volume.connect(mine);
       volume.gain.setValueAtTime(0.0001, start + at);
@@ -103,7 +120,7 @@ export function playSound(sound: Sound, step = 0): void {
       // A soft note with a little shine on top, like a small bell.
       for (const [times, share] of [
         [1, 1],
-        [2, 0.25],
+        [2, shine],
       ] as const) {
         const tone = to.createOscillator();
         const part = to.createGain();
@@ -116,13 +133,13 @@ export function playSound(sound: Sound, step = 0): void {
       }
     }
   };
-  // Asleep after the microphone or a phone call. A sound that comes late is worse than none.
+  // Asleep after the microphone or a phone call. A sound that comes very late is worse than none.
   if (to.state === "running") play();
   else {
     const asked = Date.now();
     void to
       .resume()
-      .then(() => Date.now() - asked < 400 && play())
+      .then(() => Date.now() - asked < PATIENCE && play())
       .catch(() => undefined);
   }
 }

@@ -3,7 +3,7 @@ import { X } from "lucide-react";
 import type { CSSProperties } from "react";
 import { backLabel } from "@/lib/days";
 import type { Exercise } from "@/lib/exercises";
-import type { Outcome } from "@/lib/sitting";
+import type { Bar, Outcome } from "@/lib/sitting";
 import { leftLabel } from "@/lib/turns";
 
 /** When the next card is the same verse again. */
@@ -13,10 +13,13 @@ const AGAIN: Record<Exercise, string> = {
   Other: "Again, with other gaps",
   Ending: "Now without the end",
   Beginning: "Now without the start",
+  Every: "Now with parts missing",
+  Grow: "Now add the next part",
   Letters: "Again, with first letters",
   Memory: "Again, from memory",
   Pick: "Now find the words",
   Next: "Now build it",
+  First: "Now the first letters",
   Where: "Now, where is it from?",
 };
 
@@ -31,7 +34,8 @@ export type Result = {
 export function resultOf(outcome: Outcome, today: Date): Result {
   const { now, again, left, due } = outcome;
   let back = backLabel(due, today);
-  if (now) back = AGAIN[now];
+  if (now?.part) back = now.how === "Grow" ? `Now add ${now.part}` : `Now ${now.part}`;
+  else if (now) back = AGAIN[now.how];
   else if (again) back = "Again in a bit";
   else if (left === 0 && outcome.today > 0) back = leftLabel(outcome.today);
   return {
@@ -42,9 +46,22 @@ export function resultOf(outcome: Outcome, today: Date): Result {
   };
 }
 
-/** The way back, and how far along the sitting is. */
-export function PracticeTop(props: { done: number; total: number; onClose: () => void }) {
-  const { done, total } = props;
+/** More verses than this share one bar, or they would be too short to read. */
+const MOST_BARS = 8;
+
+/** The way back, and how far along the sitting is: a bar for every verse. */
+export function PracticeTop(props: {
+  bars: Bar[];
+  /** The card on screen was just said right. */
+  isRight: boolean;
+  onClose: () => void;
+}) {
+  const bars = props.bars.map((bar) =>
+    bar.isNow && props.isRight ? { ...bar, done: bar.done + 1 } : bar,
+  );
+  const done = bars.reduce((sum, bar) => sum + bar.done, 0);
+  const total = bars.reduce((sum, bar) => sum + bar.total, 0);
+  const shown = bars.length > MOST_BARS ? [{ done, total, isNow: true }] : bars;
   return (
     <header className="practice-top">
       <button
@@ -64,7 +81,11 @@ export function PracticeTop(props: { done: number; total: number; onClose: () =>
           aria-valuemax={total}
           aria-valuenow={done}
         >
-          <i style={{ width: `${(100 * done) / total}%` }} />
+          {shown.map((bar, i) => (
+            <span key={i} className={bar.isNow ? "is-now" : ""}>
+              <i style={{ width: `${(100 * bar.done) / bar.total}%` }} />
+            </span>
+          ))}
         </span>
       )}
     </header>

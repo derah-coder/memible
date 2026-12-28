@@ -1,21 +1,21 @@
-/**
- * The different ways a verse is practised. It stays on screen for a few goes in a row, never the
- * same way twice, and returns once more at the end when there is less help to lean on.
- */
+/** The different ways a verse is practised. Which one comes when is in lib/goes.ts. */
 import { placeOf, versesIn, versesOnHand } from "./bible";
 import { wellKnown } from "./picks";
-import { easier, type Level } from "./schedule";
-import type { Turns, Verse } from "./verses";
+import type { Level } from "./schedule";
+import type { Verse } from "./verses";
 import { bareWord, hiddenWords, letterCount, plainWord, wordsOf } from "./words";
 
 export type SayIt =
   | Level
   | "Other" // Other words are missing than with Gaps
+  | "Every" // Every other phrase is missing
   | "Ending" // The second half is missing
-  | "Beginning"; // The first half is missing
+  | "Beginning" // The first half is missing
+  | "Grow"; // The start comes from memory, and the next part is added to it
 export type TapIt =
   | "Pick" // Tap the missing words
   | "Next" // Tap what comes next, piece by piece
+  | "First" // Tap the first letter of every word
   | "Where"; // Which verse is this?
 export type Exercise = SayIt | TapIt;
 
@@ -28,58 +28,23 @@ export const levelOf: Record<Exercise, Level> = {
   Other: "Gaps",
   Ending: "Gaps",
   Beginning: "Gaps",
+  Every: "Gaps",
+  Grow: "Gaps",
   Pick: "Gaps",
   Next: "Gaps",
+  First: "Letters",
   Where: "Gaps",
 };
 
 export function isTapped(exercise: Exercise): exercise is TapIt {
-  return exercise === "Pick" || exercise === "Next" || exercise === "Where";
+  return ["Pick", "Next", "First", "Where"].includes(exercise);
 }
-
-/* Which one comes next */
-
-/** Times a verse is gone through in a day, by how well it is known. */
-export const GOES = { new: 6, learning: 5, known: 4, long: 2 };
-
-/** After the first go, by how many went right. Each go picks one of its row. */
-const AFTER: Record<number, Exercise[][]> = {
-  [GOES.new]: [["Pick"], ["Gaps", "Other"], ["Next"], ["Ending", "Beginning"], ["Letters"]],
-  [GOES.learning]: [["Next", "Pick"], ["Ending", "Beginning"], ["Other"], ["Letters"]],
-  [GOES.known]: [["Next", "Pick"], ["Beginning", "Ending", "Other"], ["Memory"]],
-  [GOES.long]: [["Next", "Pick"]],
-};
-
-/** Once a verse is done for the day, anything goes. */
-const EXTRA: Exercise[] = [
-  "Next",
-  "Memory",
-  "Where",
-  "Beginning",
-  "Pick",
-  "Letters",
-  "Ending",
-  "Other",
-];
 
 /** A number that is always the same for the same text, so nothing changes after a reload. */
 export function seedOf(text: string): number {
   let seed = 7;
   for (const letter of text) seed = (seed * 31 + letter.charCodeAt(0)) >>> 0;
   return seed;
-}
-
-/** The next exercise for a verse that was already practised today. */
-export function nextExercise(verse: Pick<Verse, "id" | "said">, turns: Turns): Exercise {
-  if (turns.slipped) return easier(turns.level);
-  const seed = seedOf(verse.id + turns.day);
-  if (turns.right >= turns.of) return EXTRA[(seed + turns.done) % EXTRA.length] ?? "Memory";
-  const rows = AFTER[turns.of] ?? AFTER[GOES.known] ?? [];
-  const row = rows[Math.max(0, turns.right - 1)] ?? [];
-  const isLast = turns.right === turns.of - 1;
-  // From its third day a new verse ends without any help.
-  if (isLast && turns.of === GOES.learning && verse.said >= 3) return "Memory";
-  return row[(seed + turns.right) % row.length] ?? "Memory";
 }
 
 /* What is covered */
@@ -108,8 +73,18 @@ function otherWords(words: string[]): number[] {
   return other.length > 0 ? other : [...usual];
 }
 
-/** The words an exercise covers, when that isn't simply what its level covers. */
-export function coveredBy(words: string[], exercise: Exercise): number[] | undefined {
+/** Every second phrase. In a very short verse that may be the only other one. */
+function everyOther(words: string[]): number[] {
+  return piecesOf(words).flatMap((piece, i) => (i % 2 === 1 ? piece : []));
+}
+
+/**
+ * The words an exercise covers, when that isn't simply what its level covers. `known` is where
+ * the new part starts for "Grow".
+ */
+export function coveredBy(words: string[], exercise: Exercise, known = 0): number[] | undefined {
+  if (exercise === "Every") return everyOther(words);
+  if (exercise === "Grow") return upTo(0, known);
   if (exercise === "Other") return otherWords(words);
   if (exercise === "Ending") return upTo(middle(words), words.length);
   if (exercise === "Beginning") return upTo(0, middle(words));
@@ -140,6 +115,7 @@ const MOST_GAPS = 4;
 const MOST_PIECES = 10;
 const PIECE_WORDS = 4;
 const PIECE_LETTERS = 17;
+const MOST_LETTERS = 24;
 
 /** Every number in turn, in an order that only depends on the seed. */
 function dice(seed: number) {
@@ -188,6 +164,13 @@ function piecesOf(words: string[]): number[][] {
   });
   if (piece.length > 0) pieces.push(piece);
   return pieces;
+}
+
+/** Where each piece after the first one starts. */
+export function pieceStarts(words: string[]): number[] {
+  return piecesOf(words)
+    .slice(1)
+    .map(([first = 0]) => first);
 }
 
 const say = (words: string[], at: number[]) =>
@@ -252,6 +235,25 @@ function nextSteps(words: string[], others: Known[], roll: () => number): Step[]
   });
 }
 
+const initial = (word: string) => bareWord(word).charAt(0).toUpperCase();
+/** The letters most words start with, for when a verse has too few of its own. */
+const COMMON = ["T", "A", "W", "H", "S", "I", "O", "B", "F", "M"];
+
+function firstSteps(words: string[], roll: () => number): Step[] {
+  // A long passage: a stretch of it, from the start of a sentence.
+  const starts = words.flatMap((_, i) => {
+    const isStart = i === 0 || endsSentence(words[i - 1] ?? "");
+    return isStart && i + Math.min(MOST_LETTERS, words.length) <= words.length ? [i] : [];
+  });
+  const start = starts[Math.floor(roll() * starts.length)] ?? 0;
+  const own = words.map(initial);
+  return upTo(start, Math.min(start + MOST_LETTERS, words.length)).map((i) => {
+    const near = own.slice(Math.max(0, i - 4), i + 6);
+    const others = [...shuffle(near, roll), ...shuffle(COMMON, roll)];
+    return { at: [i], answer: own[i] ?? "", options: choices(own[i] ?? "", others, roll) };
+  });
+}
+
 function whereSteps(verse: Known, all: Known[], roll: () => number): Step[] {
   // Some verses are word for word the same, like Psalm 46:7 and 46:11.
   const others = all.filter(({ text }) => plain(text) !== plain(verse.text));
@@ -288,7 +290,9 @@ export function startTapping(
       ? pickSteps(words, others, roll)
       : exercise === "Next"
         ? nextSteps(words, others, roll)
-        : whereSteps(verse, others, roll);
+        : exercise === "First"
+          ? firstSteps(words, roll)
+          : whereSteps(verse, others, roll);
   return { exercise, words, steps, step: 0, wrong: [], slips: 0 };
 }
 

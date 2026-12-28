@@ -88,6 +88,24 @@ export function Sheet(props: { label: string; onClose: () => void; children: Rea
   );
 }
 
+/** Verses that follow each other can be one card, or come one after another. */
+export function TogetherPicker(props: { value: boolean; onChange: (together: boolean) => void }) {
+  return (
+    <div className="together" role="group" aria-label="How to learn them">
+      {[true, false].map((one) => (
+        <button
+          key={String(one)}
+          type="button"
+          aria-pressed={props.value === one}
+          onClick={() => props.onChange(one)}
+        >
+          {one ? "All together" : "One at a time"}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 /** The bar that rises once something is picked. */
 export function ActionBar({ children }: { children: ReactNode }) {
   return <section className="action-bar">{children}</section>;

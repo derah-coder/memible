@@ -2,11 +2,12 @@ import { Minus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { SmallSun, Speaker } from "./icons";
 import { Sheet, TabTop } from "./ui-kit";
+import { versesIn } from "@/lib/bible";
 import { backLabel, capitalize, dateLabel, dayKey, monthLabel } from "@/lib/days";
 import { bundleOf, nameIn, type Progress } from "@/lib/plan";
 import { isByHeart, isWaiting } from "@/lib/schedule";
 import type { Verse } from "@/lib/verses";
-import { getReady, readAloud } from "@/lib/voice";
+import { getReady, readAloud, readsSlowly } from "@/lib/voice";
 import { wordsOf } from "@/lib/words";
 
 type Props = {
@@ -173,7 +174,7 @@ function VerseSheet(props: {
       return;
     }
     setPlaying(true);
-    stop.current = readAloud(verse, wordsOf(verse.text), 0, false, {
+    stop.current = readAloud(verse, wordsOf(verse.text), 0, readsSlowly(), {
       onWord: () => undefined,
       onEnd: () => setPlaying(false),
     });
@@ -196,7 +197,7 @@ function VerseSheet(props: {
         Say it now
       </button>
       <button type="button" className="quiet-link" onClick={props.onRemove}>
-        Remove this verse
+        {versesIn(verse.id).length > 1 ? "Remove these verses" : "Remove this verse"}
       </button>
     </Sheet>
   );

@@ -2,11 +2,23 @@ import type { Version } from "./bible";
 import { dayKey, shiftDays } from "./days";
 import type { Level } from "./schedule";
 
+/** How much a verse is practised in a day. */
+export type Size = "quick" | "full" | "deep";
+/** Never said before, said on one or two days, or learned. */
+export type Stage = "new" | "learning" | "known";
+
 /** How a verse went on one day. Only the latest day is kept. */
 export type Turns = {
   day: string;
   /** How many times it should be said right that day. */
   of: number;
+  /** What its day looks like: see lib/goes.ts. Set by the first go. */
+  stage?: Stage;
+  size?: Size;
+  /** The words the last go was about, from one up to another. */
+  part?: [from: number, to: number];
+  /** Times it was done with more help than suggested. */
+  eased?: number;
   /** Times it was said, and how many of them were right. */
   done: number;
   right: number;
@@ -22,6 +34,8 @@ export type Verse = {
   reference: string;
   text: string;
   version: Version;
+  /** For a passage: how many words there are up to the end of each of its verses. */
+  ends?: number[];
   /** How many different days it has been said. */
   said: number;
   /** Where it is on the ladder in schedule.ts. -1 before it has ever been said. */

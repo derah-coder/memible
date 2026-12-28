@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   countVerses,
   isBackupKey,
+  joinProgress,
   mergeProgress,
   readBackup,
   waitingFor,
@@ -71,7 +72,8 @@ export function useBackup(
         const since: Progress = latest.current.progress ?? sent;
         moved = since !== sent;
         if (got.progress !== sent) {
-          const next = moved ? mergeProgress(since, got.progress) : got.progress;
+          const merge = before.copy === 0 ? joinProgress : mergeProgress;
+          const next = moved ? merge(since, got.progress) : got.progress;
           latest.current.progress = latest.current.adopt(next);
         }
         // Another tab's change may not have reached this one yet.
@@ -215,7 +217,7 @@ export function useBackup(
       }
       const mine = latest.current.progress;
       const isEmpty = !mine || mine.verses.length === 0;
-      const next = isEmpty ? copy.progress : mergeProgress(mine, copy.progress);
+      const next = isEmpty ? copy.progress : joinProgress(mine, copy.progress);
       latest.current.progress = latest.current.adopt(next);
       change({ email, copy: copy.version, unsaved: !isEmpty, asked: true, sent: undefined });
       if (!isEmpty) syncQuietly();

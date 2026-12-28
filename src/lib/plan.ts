@@ -17,10 +17,19 @@ import {
   type Level,
   type Review,
 } from "./schedule";
-import { levelOf, nextExercise, type Exercise } from "./exercises";
+import { levelOf } from "./exercises";
+import { nextGo, wholeGo, type Go } from "./goes";
+import type { Way } from "./practice";
 import { inTurn, saidToday, takeTurn, turnsLeft, turnsOn } from "./turns";
-import type { Bundle, Verse } from "./verses";
+import type { Bundle, Size, Verse } from "./verses";
 import { wordsOf } from "./words";
+
+export type Settings = {
+  /** How much each verse is practised in a day. */
+  size?: Size;
+  /** How they like to go through a verse. */
+  way?: Way;
+};
 
 export type Progress = {
   version: 2;
@@ -35,6 +44,10 @@ export type Progress = {
   welcome?: { day: string; ids: string[] };
   /** Said yes to "Can Memible listen?" */
   listens?: boolean;
+  /** What they chose on the You screen. */
+  settings?: Settings;
+  /** When they last started over while it was backed up, so another phone doesn't undo it. */
+  startedOver?: number;
 };
 
 export function newProgress(verses: Verse[] = []): Progress {
@@ -81,7 +94,13 @@ export function leaveForTomorrow(progress: Progress, id: string): Progress {
 
 /* Adding */
 
-type AddOptions = { name?: string; mixed?: boolean; old?: boolean };
+type AddOptions = {
+  name?: string;
+  mixed?: boolean;
+  old?: boolean;
+  /** Learn a passage as one card, or a verse at a time, when they were asked. */
+  together?: boolean;
+};
 export type Added = { progress: Progress; count: number; firstId: string | undefined };
 
 /**
@@ -92,13 +111,18 @@ export function addVerses(
   progress: Progress,
   found: BibleVerse[],
   today: Date,
-  { name, mixed = false, old = false }: AddOptions = {},
+  { name, mixed = false, old = false, together }: AddOptions = {},
 ): Added {
   const todayKey = dayKey(today);
   const ids = found.map((verse) => verse.id);
+  if (together && !old && canBeOne(found)) return addPassage(progress, found, today, name);
   // A finished passage that was removed comes back as the one card it was.
   const whole = progress.removed.filter(
-    (gone) => versesIn(gone.id).length > 1 && versesIn(gone.id).every((id) => ids.includes(id)),
+    (gone) =>
+      together !== false &&
+      gone.said >= LEARNED &&
+      versesIn(gone.id).length > 1 &&
+      versesIn(gone.id).every((id) => ids.includes(id)),
   );
   const cards = [...progress.verses, ...whole];
   const have = new Set(cards.flatMap((verse) => versesIn(verse.id)));
@@ -144,6 +168,99 @@ export function addVerses(
       removed: progress.removed.filter((gone) => !ids.includes(gone.id) && !whole.includes(gone)),
     },
   };
+}
+
+/** The longest passage that can be learned as one card. */
+const MOST_VERSES = 12;
+const MOST_WORDS = 260;
+/** Up to this long, that is what we suggest. */
+const FEW_VERSES = 6;
+const FEW_WORDS = 130;
+
+const wordsIn = (verses: Pick<Verse, "text">[]) =>
+  verses.reduce((sum, { text }) => sum + wordsOf(text).length, 0);
+
+/** Verses that follow each other can be learned as one piece, unless there are very many. */
+export function canBeOne(verses: Pick<Verse, "id" | "text">[]): boolean {
+  return (
+    verses.length > 1 &&
+    verses.length <= MOST_VERSES &&
+    isPassage(verses.map(({ id }) => id)) &&
+    wordsIn(verses) <= MOST_WORDS
+  );
+}
+
+/** A few short ones, unless one is already learned: that would start over as part of the new card. */
+export function isBestAsOne(progress: Progress, verses: Pick<Verse, "id" | "text">[]): boolean {
+  const isLearned = progress.verses.some(
+    ({ id, said }) => said >= LEARNED && verses.some((verse) => verse.id === id),
+  );
+  const isFew = verses.length <= FEW_VERSES && wordsIn(verses) <= FEW_WORDS;
+  return canBeOne(verses) && isFew && !isLearned;
+}
+
+/** One card for verses that follow each other. */
+function cardOf(verses: BibleVerse[], name?: string): BibleVerse & { ends: number[] } {
+  const ids = verses.map(({ id }) => id);
+  const { book, chapter } = placeOf(ids[0] ?? "");
+  const range = rangeLabel(ids.map((id) => placeOf(id).verse)).replace("–", "-");
+  let end = 0;
+  return {
+    id: `${book}.${chapter}.${range}`,
+    // "Psalm 100" when it was picked as a whole chapter, "Psalm 34:1–3" otherwise.
+    reference: name && isChapter(name) ? name : referenceOf(ids),
+    text: tidyQuotes(verses.map(({ text }) => text).join(" ")),
+    version: verses[0]?.version ?? "BSB",
+    ends: verses.map(({ text }) => (end += wordsOf(text).length)),
+  };
+}
+
+/** Takes the place of any of its verses that already had a card. */
+function addPassage(progress: Progress, found: BibleVerse[], today: Date, name?: string): Added {
+  const todayKey = dayKey(today);
+  const card = cardOf(found, name);
+  const inside = (verse: Verse) =>
+    versesIn(verse.id).every((id) => versesIn(card.id).includes(id)) && verse.id !== card.id;
+  const has = progress.verses.some((verse) =>
+    versesIn(card.id).every((id) => versesIn(verse.id).includes(id)),
+  );
+  if (has) return { progress, count: 0, firstId: undefined };
+  const before = progress.removed.find(
+    (gone) => gone.id === card.id && gone.version === card.version && gone.said > 0,
+  );
+  const verse: Verse = before
+    ? dueToday({ ...before, ends: card.ends }, todayKey)
+    : { ...card, said: 0, step: -1, lastSaid: "", due: todayKey };
+  const replaced = progress.verses.filter(inside);
+  const gone = replaced.map(({ id }) => id);
+  return {
+    count: found.length,
+    firstId: card.id,
+    progress: {
+      ...progress,
+      verses: [...progress.verses.filter((one) => !gone.includes(one.id)), verse],
+      queue: progress.queue.filter((id) => !gone.includes(id)),
+      bundles: withoutVerses(progress.bundles, gone),
+      // What was learned of them is kept, in case they are ever added one at a time again.
+      removed: [
+        ...progress.removed.filter(({ id }) => id !== card.id && !gone.includes(id)),
+        ...replaced.filter(({ said }) => said > 0).map(forgetToday),
+      ],
+    },
+  };
+}
+
+/** Turns a bundle that is learned a verse at a time into one card. */
+export function makeOne(progress: Progress, bundle: Bundle, today: Date): Added {
+  const verses = bundle.verseIds.flatMap(
+    (id) => progress.verses.find((verse) => verse.id === id) ?? [],
+  );
+  return addVerses(progress, verses, today, { name: bundle.name, together: true });
+}
+
+/** A verse as it is kept after it was removed. */
+function forgetToday({ offered: _offered, turns: _turns, ...kept }: Verse): Verse {
+  return kept;
 }
 
 /** One that comes back after being removed is due today, unless it was already said today. */
@@ -211,15 +328,15 @@ function isShortDay(progress: Progress, id: string, today: Date): boolean {
   return progress.welcome?.day === dayKey(today) && progress.welcome.ids.includes(id);
 }
 
-/** How the verse is practised if its card is opened now. */
-export function exerciseFor(progress: Progress, verse: Verse, today: Date): Exercise {
+/** How the verse is practised if its card is opened now, and how much of it. */
+export function goFor(progress: Progress, verse: Verse, today: Date): Go {
   const turns = turnsOn(verse, today);
-  return turns ? nextExercise(verse, turns) : firstLevel(progress, verse, today);
+  return turns ? nextGo(verse, turns) : wholeGo(verse, firstLevel(progress, verse, today));
 }
 
 /** The help it comes with. */
 export function levelFor(progress: Progress, verse: Verse, today: Date): Level {
-  return levelOf[exerciseFor(progress, verse, today)];
+  return levelOf[goFor(progress, verse, today).how];
 }
 
 /** Each day starts with a real try. After a long break it is one level easier. */
@@ -267,16 +384,24 @@ export function finishVerse(
   const verse = progress.verses.find((one) => one.id === id);
   if (!verse) return { progress };
   const todayKey = dayKey(today);
-  const suggested = levelFor(progress, verse, today);
-  const turns = { missed, level: used ?? suggested, suggested };
+  const go = goFor(progress, verse, today);
+  const suggested = levelOf[go.how];
+  const part: [number, number] = [go.from, go.to];
+  const turns = { missed, level: used ?? suggested, suggested, part };
   const said = verse.lastSaid === todayKey ? verse.said : verse.said + 1;
-  const words = aloud ? wordsOf(verse.text).length : 0;
+  const words = aloud ? go.to - go.from : 0;
   let next = change(progress, id, {
     ...reviewFor(progress, verse, missed, today),
     said,
     lastSaid: todayKey,
     offered: "",
-    turns: takeTurn(verse, turns, today, saidToday(progress.verses, today) + 1),
+    turns: takeTurn(
+      verse,
+      turns,
+      today,
+      saidToday(progress.verses, today) + 1,
+      progress.settings?.size,
+    ),
   });
   next = {
     ...next,
@@ -308,14 +433,8 @@ function join(progress: Progress, id: string, today: Date) {
   if (verses.length < bundle.verseIds.length) return undefined;
   if (!verses.every((verse) => verse.said >= LEARNED && !isWaiting(verse))) return undefined;
   if (!isPassage(bundle.verseIds)) return undefined;
-  const first = placeOf(bundle.verseIds[0] ?? "");
-  const numbers = bundle.verseIds.map((one) => placeOf(one).verse);
   const one: Verse = {
-    id: `${first.book}.${first.chapter}.${rangeLabel(numbers).replace("–", "-")}`,
-    // "Psalm 100" when the bundle was named that, "Psalm 34:1–3" otherwise.
-    reference: isChapter(bundle.name) ? bundle.name : referenceOf(bundle.verseIds),
-    text: tidyQuotes(verses.map((verse) => verse.text).join(" ")),
-    version: verses[0]?.version ?? "BSB",
+    ...cardOf(verses, bundle.name),
     said: LEARNED,
     ...comeBack(2, today),
     lastSaid: dayKey(today),
@@ -335,7 +454,6 @@ function join(progress: Progress, id: string, today: Date) {
 export function removeVerse(progress: Progress, id: string): Progress {
   const verse = progress.verses.find((one) => one.id === id);
   if (!verse) return progress;
-  const { offered: _offered, turns: _turns, ...kept } = verse;
   const next: Progress = {
     ...progress,
     verses: progress.verses.filter((one) => one.id !== id),
@@ -343,7 +461,7 @@ export function removeVerse(progress: Progress, id: string): Progress {
     bundles: withoutVerses(progress.bundles, [id]),
     removed: [
       ...progress.removed.filter((gone) => gone.id !== id),
-      ...(verse.said > 0 ? [kept] : []),
+      ...(verse.said > 0 ? [forgetToday(verse)] : []),
     ],
   };
   // If it was the one being learned, the next one takes its day.

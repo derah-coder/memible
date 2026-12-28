@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { countVerses, mergeProgress, shouldAsk, waitingFor, type Backup } from "@/lib/backup";
+import {
+  countVerses,
+  joinProgress,
+  mergeProgress,
+  shouldAsk,
+  waitingFor,
+  type Backup,
+} from "@/lib/backup";
+import { parseDay } from "@/lib/days";
 import { newProgress, type Progress } from "@/lib/plan";
 import type { Verse } from "@/lib/verses";
 
@@ -64,6 +72,35 @@ describe("two phones become one", () => {
     const both = mergeProgress(mine, theirs);
     expect(ids(both)).toEqual(["PSA.100.1-3", "PSA.23.1"]);
     expect(both.bundles).toEqual([]);
+  });
+
+  it("lets a longer passage take the place of a shorter one, and counts no verse twice", () => {
+    const short = verse("MAT.7.7-8", { said: 3 });
+    const both = mergeProgress(holding([short]), holding([verse("MAT.7.7-10", { said: 1 })]));
+    expect(ids(both)).toEqual(["MAT.7.7-10"]);
+    expect(both.removed).toEqual([short]);
+    expect(countVerses(holding([verse("MAT.7.5-8"), verse("MAT.7.7-10")]))).toBe(6);
+  });
+
+  it("remembers where the verses of a passage end when only one phone knows", () => {
+    const old = verse("MAT.7.7-8", { said: 5 });
+    const both = mergeProgress(holding([old]), holding([{ ...old, said: 1, ends: [4, 9] }]));
+    expect(both.verses).toEqual([{ ...old, ends: [4, 9] }]);
+  });
+
+  it("holds on to starting over, but not against a phone or an email that is new to it", () => {
+    const at = parseDay("2026-12-28").getTime();
+    const before = verse("PSA.23.1", { said: 9, lastSaid: "2026-12-27" });
+    const after = verse("PSA.23.2", { said: 9, lastSaid: "2026-12-29" });
+    const other = holding([before, after], { wordsByDay: { "2026-12-27": 20, "2026-12-29": 5 } });
+    const blank = holding([], { startedOver: at });
+    for (const both of [mergeProgress(blank, other), mergeProgress(other, blank)]) {
+      expect(ids(both)).toEqual(["PSA.23.2"]);
+      expect(both).toMatchObject({ wordsByDay: { "2026-12-29": 5 }, startedOver: at });
+      expect(both.removed).toEqual([]);
+    }
+    for (const both of [joinProgress(blank, other), joinProgress(other, blank)])
+      expect(ids(both)).toHaveLength(2);
   });
 
   it("keeps a verse in one bundle and drops it from the queue once it opened", () => {

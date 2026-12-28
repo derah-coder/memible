@@ -21,13 +21,16 @@ import { useProgress } from "@/hooks/use-progress";
 import { shouldAsk } from "@/lib/backup";
 import type { BibleVerse } from "@/lib/bible";
 import { dayKey } from "@/lib/days";
-import { isTapped, levelOf, seedOf, type Exercise } from "@/lib/exercises";
+import { isTapped, levelOf, seedOf } from "@/lib/exercises";
+import { pieceOf, type Go } from "@/lib/goes";
 import { canListen } from "@/lib/listener";
 import {
   addVerses,
   bundleOf,
-  exerciseFor,
+  goFor,
   leaveForTomorrow,
+  makeOne,
+  newProgress,
   removeVerse,
   startDay,
   todaysCards,
@@ -37,17 +40,19 @@ import type { Way } from "@/lib/practice";
 import type { Testing } from "@/lib/progress";
 import { levels, type Level } from "@/lib/schedule";
 import {
+  barsOf,
   cardsLeft,
   finishCard,
   isOver,
   outcomeOf,
   startMore,
+  startOne,
   startSitting,
   undoCard,
   type After,
   type Sitting,
 } from "@/lib/sitting";
-import { playSound, wakeSounds } from "@/lib/sounds";
+import { playSound, wakeSounds, type Sound } from "@/lib/sounds";
 import { turnsOn } from "@/lib/turns";
 import type { Verse } from "@/lib/verses";
 
@@ -137,8 +142,8 @@ type Card = {
 };
 
 /** Keeps what it was given at first: a card doesn't turn into another exercise while it is open. */
-function Held({ how, children }: { how: Exercise; children: (how: Exercise) => ReactNode }) {
-  const [held] = useState(how);
+function Held({ go, children }: { go: Go; children: (go: Go) => ReactNode }) {
+  const [held] = useState(go);
   return children(held);
 }
 
@@ -176,7 +181,9 @@ function Index() {
   /** Shows the card at once, inside the tap, while the address catches up. */
   const [opening, setOpening] = useState(false);
   const [choice, setChoice] = useState<Choice | null>(null);
-  const [way, setWay] = useState<Way>("say");
+  /** Chosen on a card, for as long as the app is open. The usual one is set on You. */
+  const [chosenWay, setWay] = useState<Way | undefined>();
+  const way = chosenWay ?? progress?.settings?.way ?? "say";
   const [notice, setNotice] = useState<Notice | null>(null);
   const [old, setOld] = useState<{ found: BibleVerse[]; picks: string[] }>({
     found: [],
@@ -293,14 +300,22 @@ function Index() {
   /** Back to where it was started from. The first verses go home, not back to adding. */
   const leave = () => (card?.added ? swap({}) : back());
   /** Saves how a card went as soon as it was said, so it counts even if they stop there. */
-  const finish = (sitting: Sitting, missed: boolean, level: Level, aloud = true) => {
+  const finish = (
+    sitting: Sitting,
+    missed: boolean,
+    level: Level,
+    /** Said, not tapped. */
+    aloud: boolean,
+    sound: Sound,
+  ) => {
     const done = card?.done;
     const before = done
       ? undoCard(progress, done.before, done.after.progress, sitting.id)
       : progress;
     if (!before) return;
     const after = finishCard(before, sitting, missed, level, aloud);
-    if (!done && !missed) playSound(after.next?.id === sitting.id ? "right" : "verse");
+    const isOnward = !missed && !done && after.next?.id !== sitting.id;
+    playSound(sound === "right" && isOnward ? "verse" : sound);
     setCard({ sitting, added: card?.added === true, done: { before, after } });
     setChoice(null);
     keep(after.progress, notice ?? undefined);
@@ -318,7 +333,8 @@ function Index() {
       begin(next, true);
       return;
     }
-    if (card?.sitting.kind !== "one") playSound("day");
+    const { kind, isSolo } = card?.sitting ?? {};
+    if (kind !== "one" && !isSolo) playSound("day");
     if (!backup.isReady || !shouldAsk(backup, progress)) {
       leave();
       return;
@@ -330,8 +346,13 @@ function Index() {
 
   /* Adding and removing */
 
-  const add = ({ verses, name, mixed }: Picked, isOld = false) => {
-    const added = addVerses(progress, verses, today, { name, mixed, old: isOld });
+  const add = ({ verses, name, mixed, together }: Picked, isOld = false) => {
+    const added = addVerses(progress, verses, today, {
+      name,
+      mixed,
+      old: isOld,
+      ...(together === undefined ? {} : { together }),
+    });
     if (added.count === 0) {
       setNotice({
         text: verses.length === 1 ? "You already have this verse" : "You already have these",
@@ -345,15 +366,30 @@ function Index() {
       begin(first, true, added.progress);
       return;
     }
+    const first = added.progress.verses.find(({ id }) => id === added.firstId);
     const line =
-      added.count === 1
-        ? `${verses.find(({ id }) => id === added.firstId)?.reference ?? "Verse"} added`
+      added.count === 1 || together
+        ? `${first?.reference ?? "Verse"} added`
         : `${added.count} verses added`;
     keepWithUndo(added.progress, line);
     swap({});
   };
   const remove = (verse: Verse) =>
     keepWithUndo(removeVerse(progress, verse.id), `${verse.reference} removed`);
+
+  /** Everything goes but what they set. */
+  const startOver = () => {
+    const { settings, listens } = progress;
+    const blank = newProgress();
+    const next = {
+      ...blank,
+      ...(settings ? { settings } : {}),
+      ...(listens ? { listens } : {}),
+      ...(backup.email ? { startedOver: Date.now() } : {}),
+    };
+    keepWithUndo(next, "Your verses are gone");
+    swap({});
+  };
 
   const verb = isNew ? "Start" : "Add";
   const home = () => {
@@ -381,7 +417,7 @@ function Index() {
     }
     const others = cards.filter((verse) => verse.id !== front.id);
     const picked = chosen?.id === front.id ? chosen.level : undefined;
-    const exercise = exerciseFor(progress, front, today);
+    const { how } = goFor(progress, front, today);
     return (
       <HomeScreen
         key={front.id}
@@ -389,8 +425,8 @@ function Index() {
         front={front}
         others={others}
         today={today}
-        level={picked ?? levelOf[exercise]}
-        isTapped={!picked && isTapped(exercise)}
+        level={picked ?? levelOf[how]}
+        isTapped={!picked && isTapped(how)}
         onLevel={(level) => choose(front.id, level)}
         onPick={(verse) => choose(verse.id)}
         onStart={() => begin(startSitting("today", front.id, progress, today, picked))}
@@ -420,44 +456,52 @@ function Index() {
         // Left open all night, it starts again as the first card of the new day.
         const isStale = !card?.done && isOver(now, today);
         if (isStale) now = { ...now, day: today };
-        const exercise = exerciseFor(then, verse, now.day);
-        const saying = (how: Exercise) =>
+        const go = goFor(then, verse, now.day);
+        const saying = ({ how, ...part }: Go) =>
           isTapped(how) ? (
             <TapScreen
-              verse={verse}
+              verse={pieceOf(verse, part)}
               verses={then.verses}
               exercise={how}
               seed={seedOf(`${verse.id} ${dayKey(now.day)} ${turnsOn(verse, now.day)?.done}`)}
               today={now.day}
-              right={now.right}
+              bars={barsOf(then, now)}
               left={cardsLeft(then, now)}
               outcome={(missed) => outcomeOf(then, now, missed, levelOf[how])}
-              onDone={(missed) => finish(now, missed, levelOf[how], false)}
+              onDone={(missed) =>
+                finish(now, missed, levelOf[how], false, missed ? "tap" : "right")
+              }
               onNext={goOn}
               onClose={leave}
             />
           ) : (
             <PracticeScreen
-              verse={verse}
+              verse={pieceOf(verse, part)}
+              known={part.known}
               today={now.day}
               how={how}
-              suggested={levelOf[exercise]}
+              suggested={levelOf[go.how]}
               way={way === "say" && !canListen() ? "check" : way}
               listens={progress.listens === true}
               starts={card !== null && !isStale}
-              right={now.right}
+              bars={barsOf(then, now)}
               left={cardsLeft(then, now)}
               outcome={(missed, level) => outcomeOf(then, now, missed, level)}
               onListens={() => keep({ ...progress, listens: true })}
               onWay={setWay}
               onNotice={(line) => setNotice({ text: line })}
-              onDone={(missed, level) => finish(now, missed, level)}
+              onDone={(missed, level, slipped) =>
+                finish(now, missed, level, true, slipped ? "slip" : "right")
+              }
               onNext={goOn}
               onClose={leave}
             />
           );
         return (
-          <Held key={`${verse.id} ${now.turn} ${dayKey(now.day)}`} how={now.level ?? exercise}>
+          <Held
+            key={`${verse.id} ${now.turn} ${dayKey(now.day)}`}
+            go={now.level ? { ...go, how: now.level } : go}
+          >
             {saying}
           </Held>
         );
@@ -478,6 +522,7 @@ function Index() {
       case "find":
         return (
           <AddScreen
+            progress={progress}
             key={view}
             verb={view === "find" ? "Add" : verb}
             onlyVerses={view === "find"}
@@ -512,7 +557,15 @@ function Index() {
 
       case "bundle":
         if (search.bundle) {
-          return <BundlePreview bundleId={search.bundle} verb={verb} onAdd={add} onClose={back} />;
+          return (
+            <BundlePreview
+              progress={progress}
+              bundleId={search.bundle}
+              verb={verb}
+              onAdd={add}
+              onClose={back}
+            />
+          );
         }
         if (!named) return home();
         return (
@@ -520,7 +573,13 @@ function Index() {
             progress={progress}
             verse={named}
             today={today}
-            onSay={(verse) => begin(startSitting("one", verse.id, progress, today))}
+            onSay={(verse) => begin(startOne(progress, verse.id, today))}
+            onTogether={(bundle) => {
+              const one = makeOne(progress, bundle, today);
+              if (one.count === 0) return;
+              keepWithUndo(one.progress, `${bundle.name} is one card now`);
+              swap({});
+            }}
             onClose={back}
           />
         );
@@ -530,7 +589,7 @@ function Index() {
           <MyVersesScreen
             progress={progress}
             today={today}
-            onSay={(verse) => begin(startSitting("one", verse.id, progress, today))}
+            onSay={(verse) => begin(startOne(progress, verse.id, today))}
             onRemove={remove}
           />
         );
@@ -540,6 +599,13 @@ function Index() {
           <YouScreen
             progress={progress}
             today={today}
+            way={way}
+            onSettings={(settings) => {
+              if (settings.way) setWay(undefined);
+              keep({ ...progress, settings: { ...progress.settings, ...settings } });
+            }}
+            onStartOver={startOver}
+            isBackedUp={backup.email !== undefined}
             backup={
               <BackupRow
                 backup={backup}

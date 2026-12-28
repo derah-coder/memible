@@ -1,6 +1,6 @@
 /** The only place that talks to the online backup: the email code, and one row per person. */
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { mergeProgress, type Backup } from "./backup";
+import { joinProgress, mergeProgress, type Backup } from "./backup";
 import type { Progress } from "./plan";
 import { isProgress } from "./progress";
 import { supabase } from "@/integrations/supabase/client";
@@ -155,7 +155,8 @@ export async function syncCopy(
         ? { progress: kept.progress, copy: kept.version }
         : { progress: mine, copy: kept.version };
     }
-    const next = isNew ? mergeProgress(mine, kept.progress) : mine;
+    const merge = copy === 0 ? joinProgress : mergeProgress;
+    const next = isNew ? merge(mine, kept.progress) : mine;
     const saved = await writeCopy(next, kept?.version ?? 0);
     if (saved) return { progress: next, copy: saved };
   }

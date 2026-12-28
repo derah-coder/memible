@@ -200,6 +200,40 @@
   text-align: center;
 }
 
+/* One card for all of them, or one after another */
+.together {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 16px;
+  background: var(--sky);
+}
+.together button {
+  height: 44px;
+  border-radius: 12px;
+  font-size: 16px;
+  font-weight: 800;
+  transition:
+    background-color 0.25s,
+    color 0.25s;
+}
+.together [aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--white);
+}
+.action-bar .together {
+  margin-bottom: 14px;
+}
+.bundle-screen > .together {
+  flex: none;
+  margin-top: 16px;
+}
+.bundle-screen > .quiet-link {
+  flex: none;
+  margin: 8px 0 calc(16px + var(--safe));
+}
+
 /* Bundles to start from */
 .bundles {
   flex: 1;

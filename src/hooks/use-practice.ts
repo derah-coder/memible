@@ -5,18 +5,19 @@ import { follow, practise, startPractice, type Way } from "@/lib/practice";
 import type { SayIt } from "@/lib/exercises";
 import type { Level } from "@/lib/schedule";
 import { hushSounds } from "@/lib/sounds";
-import type { Verse } from "@/lib/verses";
-import { getReady, readAloud } from "@/lib/voice";
+import type { Piece } from "@/lib/goes";
+import { getReady, readAloud, readsSlowly } from "@/lib/voice";
 
 /** Quiet time after the last word before the verse counts as finished. */
 const SETTLE = 900;
-/** Longer when it ended in other words, in case they are about to put it right. */
+/** Longer when it came out in other words, in case they are about to put it right. */
 const SETTLE_ELSE = 2500;
 /** The microphone never stays on this long without the verse moving on. */
 const LONGEST = 60_000;
 
 type Options = {
-  verse: Pick<Verse, "id" | "version" | "text">;
+  verse: Pick<Piece, "id" | "version" | "text" | "hasVoice">;
+  known: number | undefined;
   how: SayIt;
   suggested: Level;
   way: Way;
@@ -32,7 +33,7 @@ type Options = {
 /** Connects the steps in lib/practice.ts to the microphone and the reading voice. */
 export function usePractice(options: Options) {
   const [state, dispatch] = useReducer(practise, options, (first) =>
-    startPractice(first.verse.text, first.how, first.suggested, first.way),
+    startPractice(first.verse.text, first.how, first.suggested, first.way, first.known),
   );
   const latest = useRef({ state, options });
   useEffect(() => {
@@ -41,10 +42,13 @@ export function usePractice(options: Options) {
 
   const listener = useRef<Listener | null>(null);
   const settle = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  /** Goes up whenever the microphone is stopped, so a check that was waiting for it gives up. */
+  const checks = useRef(0);
   const stopReading = useRef<(() => void) | undefined>(undefined);
   const tapped = useRef(true);
 
   const quiet = useCallback(() => {
+    checks.current++;
     clearTimeout(settle.current);
     listener.current?.cancel();
     stopReading.current?.();
@@ -62,7 +66,7 @@ export function usePractice(options: Options) {
   const { verse } = options;
   const isReading = state.level === "Read";
   useEffect(() => {
-    if (isReading) getReady(verse);
+    if (isReading && verse.hasVoice) getReady(verse);
   }, [isReading, verse]);
 
   // Listens only while the verse is on screen and being said.
@@ -84,10 +88,26 @@ export function usePractice(options: Options) {
     };
   }, [phase, said, quiet]);
 
-  const finishListening = async () => {
+  /**
+   * The words seem to have ended. The very last ones only come in once the microphone stops, and
+   * they may still change that. Anything else tapped meanwhile goes first.
+   */
+  const settleUp = async (byTap = false) => {
     clearTimeout(settle.current);
+    const mine = ++checks.current;
     const text = (await listener.current?.stop()) ?? [];
-    dispatch({ type: "finished", text });
+    clearTimeout(settle.current);
+    const { state: now } = latest.current;
+    if (mine !== checks.current || now.phase !== "listening") return;
+    const { lostAt, finished, endedElse } = follow(now, text);
+    const isDone = finished || endedElse || now.said >= now.words.length;
+    if (lostAt === undefined && !isDone) {
+      // They put it right just in time.
+      if (byTap) dispatch({ type: "pause" });
+      else listener.current?.start();
+      return;
+    }
+    dispatch({ type: lostAt === undefined ? "finished" : "lost", text });
     listener.current?.clear();
   };
 
@@ -99,10 +119,9 @@ export function usePractice(options: Options) {
       heard: (text) => {
         dispatch({ type: "heard", text });
         clearTimeout(settle.current);
-        const { finished, endedElse } = follow(latest.current.state, text);
-        if (finished || endedElse) {
-          const wait = finished ? SETTLE : SETTLE_ELSE;
-          settle.current = setTimeout(() => void finishListening(), wait);
+        const { finished, endedElse, lostAt } = follow(latest.current.state, text);
+        if (finished || endedElse || lostAt !== undefined) {
+          settle.current = setTimeout(() => void settleUp(), finished ? SETTLE : SETTLE_ELSE);
         }
       },
       trouble: (trouble) => dispatch({ type: "trouble", trouble }),
@@ -165,9 +184,10 @@ export function usePractice(options: Options) {
         afterReading(false);
       } else if (state.phase === "checking") dispatch({ type: "show" });
       else if (state.phase === "listening") {
-        const ended = follow(state, listener.current?.heard ?? []).endedElse;
-        if (ended || state.said >= state.words.length) void finishListening();
-        else {
+        const { endedElse, lostAt } = follow(state, listener.current?.heard ?? []);
+        if (endedElse || lostAt !== undefined || state.said >= state.words.length) {
+          void settleUp(true);
+        } else {
           quiet();
           dispatch({ type: "pause" });
         }
@@ -205,7 +225,7 @@ export function usePractice(options: Options) {
       dispatch({ type: "hint" });
       document.getElementById("next-word")?.focus();
     },
-    hear: () => read(0, false),
+    hear: () => read(0, readsSlowly()),
     changeSpeed: () => read(Math.min(state.played, state.words.length - 1), !state.slow),
     fix: () => {
       listener.current?.clear();

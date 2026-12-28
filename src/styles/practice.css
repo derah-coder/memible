@@ -26,16 +26,26 @@
 /* How far along today is. It only moves on when a card was said right. */
 .sitting {
   flex: 1;
+  display: flex;
+  gap: 5px;
   height: 12px;
   margin: 0 4px 0 14px;
+}
+/* One for every verse. The one being said is the longest. */
+.sitting span {
+  flex: 1;
+  min-width: 0;
   border-radius: 6px;
   background: var(--sky);
   overflow: hidden;
+  transition: flex-grow 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.sitting .is-now {
+  flex-grow: 3;
 }
 .sitting i {
   display: block;
   height: 100%;
-  min-width: 12px;
   border-radius: 6px;
   background: var(--sun);
   transition: width 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -91,6 +101,16 @@
 }
 .word.dash {
   margin-right: -0.2em;
+}
+/* The verse numbers in a passage */
+.word[data-number]::before {
+  content: attr(data-number);
+  align-self: flex-start;
+  margin-right: 0.28em;
+  color: var(--blue);
+  font-size: 0.5em;
+  line-height: 1.7;
+  letter-spacing: 0;
 }
 .is-boxed .word-box,
 .is-gap .word-box {
@@ -205,9 +225,13 @@
   width: calc(38px * var(--scale));
   height: calc(38px * var(--scale));
 }
+/* The same space above the tick as below it. The top of the sun is at 78px by then. */
+.phase-done .sun-mark {
+  top: calc(95px * var(--scale));
+}
 .phase-done .sun-mark svg {
-  width: calc(54px * var(--scale));
-  height: calc(54px * var(--scale));
+  width: calc(50px * var(--scale));
+  height: calc(50px * var(--scale));
 }
 .edge {
   position: absolute;
@@ -357,6 +381,10 @@
   font-weight: 800;
   text-wrap: balance;
   overflow-wrap: anywhere;
+}
+.options.is-letters button {
+  font-size: 26px;
+  font-weight: 900;
 }
 .options .is-right {
   background: var(--sun);

@@ -1,8 +1,8 @@
 import { ChevronLeft, ChevronRight, CloudUpload } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Book, Sunrise } from "./memible-art";
+import { RowText } from "./rows";
 import { Sheet } from "./ui-kit";
-import { RowText } from "./you-screen";
 import type { BackupControls } from "@/hooks/use-backup";
 import { countVerses, waitingFor } from "@/lib/backup";
 import { BackupError } from "@/lib/cloud";

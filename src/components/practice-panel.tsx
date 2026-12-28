@@ -31,12 +31,15 @@ const keepKeyboard = (event: MouseEvent) => event.preventDefault();
 
 type Props = {
   practice: PracticeControls;
+  /** These words can be heard. A part of a single verse has no recording of its own. */
+  hasVoice: boolean;
   result: SayResult;
   onNext: () => void;
 };
 
 /** The dark card under the sun: whatever can be done next, and little else. */
-export function PracticePanel({ practice, result, onNext }: Props) {
+export function PracticePanel(props: Props) {
+  const { practice, result } = props;
   const { state } = practice;
   return (
     <section
@@ -44,15 +47,15 @@ export function PracticePanel({ practice, result, onNext }: Props) {
       style={{ height: panelHeight(state, result) }}
       aria-label="Practice controls"
     >
-      <Controls practice={practice} result={result} onNext={onNext} />
+      <Controls {...props} />
     </section>
   );
 }
 
-function Controls({ practice, result, onNext }: Props) {
+function Controls({ practice, hasVoice, result, onNext }: Props) {
   const { state } = practice;
   const reading = state.level === "Read" && !state.fixing;
-  const hearIt = (
+  const hearIt = hasVoice && (
     <button type="button" className="panel-white" onClick={practice.hear}>
       <Speaker />
       {state.heard ? "Hear it again" : "Hear it"}

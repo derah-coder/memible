@@ -25,6 +25,8 @@ const COVERED: WordLook[] = ["boxed", "boxed-next", "gap", "letter", "letter-nex
 type Props = {
   words: string[];
   look: WordLook[];
+  /** The verse numbers of a passage, by the word they stand before. */
+  numbers?: Record<number, number>;
   /** The tallest the panel and the cards behind it will get. The words are sized to fit above. */
   below: number;
   /** The next word, kept in view when a long passage has to scroll. */
@@ -35,7 +37,7 @@ type Props = {
  * The verse on the practice screen. Hidden words keep their real letters, only invisible,
  * so every box is exactly as wide as its word and nothing moves when the verse appears.
  */
-export function VerseWords({ words, look, below, at }: Props) {
+export function VerseWords({ words, look, numbers = {}, below, at }: Props) {
   const area = useRef<HTMLDivElement>(null);
   const verse = useRef<HTMLParagraphElement>(null);
   const tallest = useRef(below);
@@ -108,6 +110,7 @@ export function VerseWords({ words, look, below, at }: Props) {
             <span
               key={i}
               className={`word is-${look[i] ?? "open"} ${word.endsWith("—") ? "dash" : ""}`}
+              data-number={numbers[i]}
             >
               <span className="word-box">
                 <span className="word-first">{first}</span>

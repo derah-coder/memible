@@ -2,8 +2,10 @@
 
 - [x] Say, type, hear or check a verse, with four levels of help
 - [x] Each verse several times in a row, once more at the end, and "Keep going" after
-- [x] Ten kinds of exercise, so no two goes are the same
-- [x] Sounds for getting it right, with a switch
+- [x] A long day's practice: about 12 goes a verse, or fewer or more if you like
+- [x] Thirteen kinds of exercise, so hardly any two goes are the same
+- [x] Verses in a row as one card, learned verse by verse and joined up
+- [x] Sounds for getting it right and a soft one for a miss, each with a switch
 - [x] One tap to start a card
 - [x] Show the word that was different, and fix just that part
 - [x] Verses come back on the return days, and sooner after a miss
@@ -11,9 +13,10 @@
 - [x] What's on your mind: verses for a feeling or a moment
 - [x] My verses: see them all, hear one, or remove one
 - [x] A bar at the bottom: Today, My verses, add, Ideas and You
-- [x] You: how far you have come, backup and sounds
+- [x] You: how far you have come, and settings for practice, sounds, the voice and your verses
 - [x] Smooth movement between screens
 - [x] Listening that compares how words sound, not how the phone wrote them
+- [x] Notice when someone is saying other words, and let them try again
 - [x] First visit, old verses, and an easy first day back
 - [x] Works without internet
 - [x] A real reader, Barry Hays, instead of a computer voice

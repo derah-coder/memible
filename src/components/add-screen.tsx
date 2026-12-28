@@ -1,16 +1,23 @@
 import { ChevronDown } from "lucide-react";
 import { useEffect, useState } from "react";
 import { SmallSun } from "./icons";
-import { ActionBar, NoInternet, ScreenTop, Tick } from "./ui-kit";
+import { ActionBar, NoInternet, ScreenTop, Tick, TogetherPicker } from "./ui-kit";
 import { loadBook, referenceFor, type BibleVerse } from "@/lib/bible";
 import { newTestament, oldTestament, type Book } from "@/lib/books";
-import { isPassage, timeFor } from "@/lib/plan";
+import { canBeOne, isBestAsOne, isPassage, timeFor, type Progress } from "@/lib/plan";
 import { readyBundles } from "@/lib/picks";
 import { useChapter } from "@/hooks/use-bible";
 
-export type Picked = { verses: BibleVerse[]; name: string; mixed: boolean };
+export type Picked = {
+  verses: BibleVerse[];
+  name: string;
+  mixed: boolean;
+  /** Learned as one card or not, when they were asked. */
+  together?: boolean;
+};
 
 type Props = {
+  progress: Progress;
   /** What the gold button says before "3 verses". */
   verb: "Add" | "Start";
   /** Bundles and "What's on your mind?" are left out when picking old verses. */
@@ -21,11 +28,14 @@ type Props = {
   onClose: () => void;
 };
 
-export function AddScreen({ verb, onlyVerses = false, onPick, onBundle, onAsk, onClose }: Props) {
+export function AddScreen(props: Props) {
+  const { progress, verb, onlyVerses = false, onPick, onBundle, onAsk, onClose } = props;
   const [book, setBook] = useState<Book | undefined>();
   const [chapter, setChapter] = useState<number | undefined>();
   const [open, setOpen] = useState<"book" | "chapter" | undefined>();
   const [picks, setPicks] = useState<BibleVerse[]>([]);
+  /** Their own choice. Until then, a few short verses go together. */
+  const [together, setTogether] = useState<boolean | undefined>();
   const { verses, failed, retry } = useChapter(book?.code, chapter);
 
   const has = (id: string) => picks.some((verse) => verse.id === id);
@@ -40,6 +50,8 @@ export function AddScreen({ verb, onlyVerses = false, onPick, onBundle, onAsk, o
     setPicks(all ? others : [...others, ...verses]);
   };
   const chosen = inOrder(picks);
+  const canChoose = !onlyVerses && canBeOne(chosen);
+  const isOne = canChoose && (together ?? isBestAsOne(progress, chosen));
 
   return (
     <div className="add-screen">
@@ -149,12 +161,15 @@ export function AddScreen({ verb, onlyVerses = false, onPick, onBundle, onAsk, o
         <ActionBar>
           <p className="bar-line" aria-live="polite">
             <span>{summaryOf(chosen)}</span>
-            {chosen.length > 1 && !onlyVerses && <span>{timeFor(chosen.length)}</span>}
+            {chosen.length > 1 && !onlyVerses && <span>{timeFor(isOne ? 1 : chosen.length)}</span>}
           </p>
+          {canChoose && <TogetherPicker value={isOne} onChange={setTogether} />}
           <button
             type="button"
             className="gold-button"
-            onClick={() => onPick(pickedOf(chosen, verses))}
+            onClick={() =>
+              onPick({ ...pickedOf(chosen, verses), ...(canChoose ? { together: isOne } : {}) })
+            }
           >
             {verb} {chosen.length === 1 ? "this verse" : `${chosen.length} verses`}
           </button>

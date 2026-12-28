@@ -1,12 +1,14 @@
-import { Fragment, type ReactNode } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import type { Picked } from "./add-screen";
-import { NoInternet, ScreenTop } from "./ui-kit";
+import { NoInternet, ScreenTop, TogetherPicker } from "./ui-kit";
 import { useVerses } from "@/hooks/use-bible";
 import { placeOf, type BibleVerse } from "@/lib/bible";
 import { backLabel, capitalize, dateLabel, dayKey } from "@/lib/days";
 import { readyBundles } from "@/lib/picks";
 import {
   bundleOf,
+  canBeOne,
+  isBestAsOne,
   learningDay,
   levelFor,
   nameIn,
@@ -24,6 +26,7 @@ type Named = Pick<Bundle, "name" | "mixed">;
 
 /** What's inside a bundle, before it is added. */
 export function BundlePreview(props: {
+  progress: Progress;
   bundleId: string;
   verb: "Add" | "Start";
   onAdd: (picked: Picked) => void;
@@ -32,6 +35,7 @@ export function BundlePreview(props: {
   const { verb, onAdd, onClose } = props;
   const bundle = readyBundles.find(({ id }) => id === props.bundleId) ?? readyBundles[0];
   const { verses, failed, retry } = useVerses(bundle?.verseIds ?? []);
+  const [together, setTogether] = useState<boolean | undefined>();
   if (!bundle) return null;
   const [first, second] = verses;
   if (!first) {
@@ -42,34 +46,55 @@ export function BundlePreview(props: {
       </div>
     );
   }
+  const canChoose = canBeOne(verses);
+  const isOne = canChoose && (together ?? isBestAsOne(props.progress, verses));
   return (
     <div className="bundle-screen">
       <ScreenTop
         title={bundle.name}
-        sub={`${verses.length} verses, ${timeFor(verses.length)}`}
+        sub={`${verses.length} verses, ${timeFor(isOne ? 1 : verses.length)}`}
         closeLabel="Back"
         onClose={onClose}
       />
+      {canChoose && <TogetherPicker value={isOne} onChange={setTogether} />}
       <ol className="bundle-cards">
         <NowCard
-          title={capitalize(nameIn(bundle, first.id))}
+          title={isOne ? `All ${verses.length} verses` : capitalize(nameIn(bundle, first.id))}
           days={0}
           text={first.text}
-          rule={second ? `Say it on ${LEARNED} days and ${nameIn(bundle, second.id)} opens.` : ""}
+          rule={
+            isOne
+              ? "You learn a verse, add the next, and end up saying it all."
+              : second
+                ? `Say it on ${LEARNED} days and ${nameIn(bundle, second.id)} opens.`
+                : ""
+          }
           button={
             <button
               type="button"
               className="gold-button"
-              onClick={() => onAdd({ verses, name: bundle.name, mixed: bundle.mixed })}
+              onClick={() =>
+                onAdd({
+                  verses,
+                  name: bundle.name,
+                  mixed: bundle.mixed,
+                  ...(canChoose ? { together: isOne } : {}),
+                })
+              }
             >
-              {verb === "Start"
+              {verb === "Start" && !isOne
                 ? `Start with ${nameIn(bundle, first.id)}`
-                : `Add these ${verses.length} verses`}
+                : `${verb} these ${verses.length} verses`}
             </button>
           }
         />
         {verses.slice(1).map((verse, i) => (
-          <Row key={verse.id} bundle={bundle} verse={verse} side={i === 0 ? "Next" : ""} />
+          <Row
+            key={verse.id}
+            bundle={bundle}
+            verse={verse}
+            side={i === 0 && !isOne ? "Next" : ""}
+          />
         ))}
       </ol>
     </div>
@@ -82,6 +107,8 @@ export function BundleProgress(props: {
   verse: Verse;
   today: Date;
   onSay: (verse: Verse) => void;
+  /** Makes one card of all of them. */
+  onTogether: (bundle: Bundle) => void;
   onClose: () => void;
 }) {
   const { progress, today } = props;
@@ -152,6 +179,11 @@ export function BundleProgress(props: {
           <Row key={verse.id} bundle={bundle} verse={verse} side={i === 0 ? "Next" : ""} />
         ))}
       </ol>
+      {!bundle.mixed && canBeOne(verses) && (
+        <button type="button" className="quiet-link" onClick={() => props.onTogether(bundle)}>
+          Learn them all together
+        </button>
+      )}
     </div>
   );
 }

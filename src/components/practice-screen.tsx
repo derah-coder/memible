@@ -9,22 +9,25 @@ import { VerseWords, type WordLook } from "./verse-words";
 import { usePractice } from "@/hooks/use-practice";
 import { useVisibleHeight } from "@/hooks/use-visible-height";
 import type { SayIt } from "@/lib/exercises";
-import { covered, isMissed, lineFor, type Practice, type Way } from "@/lib/practice";
+import { covered, isMissed, isSlipped, lineFor, type Practice, type Way } from "@/lib/practice";
 import type { Level } from "@/lib/schedule";
-import type { Outcome } from "@/lib/sitting";
+import type { Piece } from "@/lib/goes";
+import type { Bar, Outcome } from "@/lib/sitting";
 import { playSound } from "@/lib/sounds";
-import type { Verse } from "@/lib/verses";
 
 type Props = {
-  verse: Verse;
+  /** The verse, or the part of it to be said now. */
+  verse: Piece;
+  /** For "Grow": the word where the new part starts. */
+  known: number | undefined;
   today: Date;
   how: SayIt;
   suggested: Level;
   way: Way;
   listens: boolean;
   starts: boolean;
-  /** Cards said right in this sitting, and those still to say with this one. */
-  right: number;
+  /** How far along each verse of the sitting is, and the cards still to say with this one. */
+  bars: Bar[];
   left: number;
   /** What happens next, by whether a word was missed and the help used. */
   outcome: (missed: boolean, level: Level) => Outcome;
@@ -32,13 +35,13 @@ type Props = {
   onWay: (way: Way) => void;
   onNotice: (text: string) => void;
   /** The verse was said, or they changed their answer about how it went. Saved right away. */
-  onDone: (missed: boolean, level: Level) => void;
+  onDone: (missed: boolean, level: Level, slipped: boolean) => void;
   onNext: () => void;
   onClose: () => void;
 };
 
 export function PracticeScreen(props: Props) {
-  const { verse, today, suggested, right, left } = props;
+  const { verse, today, suggested, bars, left } = props;
   const practice = usePractice(props);
   const { state } = practice;
   const { phase, words } = state;
@@ -48,13 +51,16 @@ export function PracticeScreen(props: Props) {
   const { onDone } = props;
   const isDone = phase === "done";
   useEffect(() => {
-    if (isDone) onDone(missed, state.level);
+    if (isDone) onDone(missed, state.level, isSlipped(state));
     // Only when the answer changes, not whenever something else is saved.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isDone, missed, state.level]);
   useEffect(() => {
-    if (phase === "slip") playSound("slip");
-  }, [phase]);
+    if (phase === "slip" || state.trouble === "other") playSound("slip");
+  }, [phase, state.trouble]);
+  useEffect(() => {
+    if (state.wrong) playSound("wrong");
+  }, [state.wrong]);
 
   const good = props.outcome(false, state.level);
   const sooner = props.outcome(true, state.level);
@@ -77,6 +83,7 @@ export function PracticeScreen(props: Props) {
   const choosing =
     !state.fixing &&
     state.trouble !== "loud" &&
+    state.trouble !== "other" &&
     (phase === "ready" ||
       (phase === "listening" && !state.begun && !state.heard && !state.trouble) ||
       phase === "blocked" ||
@@ -85,11 +92,7 @@ export function PracticeScreen(props: Props) {
 
   return (
     <div className={`practice phase-${phase}`}>
-      <PracticeTop
-        done={right + (isDone && !missed ? 1 : 0)}
-        total={right + left}
-        onClose={props.onClose}
-      />
+      <PracticeTop bars={bars} isRight={isDone && !missed} onClose={props.onClose} />
       <h1>{verse.reference}</h1>
       <div className="practice-sub">
         {choosing ? (
@@ -103,6 +106,7 @@ export function PracticeScreen(props: Props) {
       <VerseWords
         words={words}
         look={words.map((_, i) => lookOf(state, i))}
+        numbers={verse.numbers}
         below={tallest + edges * 10}
         at={state.said}
       />
@@ -111,6 +115,7 @@ export function PracticeScreen(props: Props) {
         {phase !== "typing" && <CardEdges count={edges} />}
         <PracticePanel
           practice={practice}
+          hasVoice={verse.hasVoice}
           result={result}
           onNext={() => {
             practice.quiet();

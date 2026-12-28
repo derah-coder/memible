@@ -16,6 +16,11 @@ export type Match = {
   finished: boolean;
   /** They seem to have ended the verse with other words than its own. */
   endedElse: boolean;
+  /**
+   * The last few words aren't the ones that come next, or most of it isn't this verse. Then this
+   * is how many words were right before that.
+   */
+  lostAt: number | undefined;
 };
 
 type Options = {
@@ -205,9 +210,26 @@ const SKIP = 1;
 const SKIP_DONE = 0.01;
 /** Other guesses count for a little less, so the best one wins when both fit. */
 const OTHER_GUESS = 0.05;
+const isShort = (word: string) => SMALL.has(word) || soundOf(word).length <= 3;
 /** How close to the end other words can be taken for the ending. */
 const ENDING = 0.25;
+/** This many words that don't fit, one after another, is not the phone mishearing one. */
+const LOST = 3;
+/** And this many that do fit, one after another, means they are back in the verse. */
+const BACK = 2;
 const WORST: HeardState[] = ["said", "close", "changed", "missed", "waiting"];
+
+/** They started again, from the first words, and since then it goes well. */
+function isFineSince(heard: string | Heard, verse: string[], done: number[]): boolean {
+  const pieces = typeof heard === "string" ? [heard] : heard.map(([first = ""]) => first);
+  const said = pieces.flatMap(spokenWords);
+  const start = verse.flatMap(spokenWords).slice(0, BACK);
+  if (start.length < BACK) return false;
+  let at = said.length - BACK;
+  while (at > 0 && !start.every((word, i) => difference(said[at + i] ?? "", word) === 0)) at--;
+  if (at <= 0) return false;
+  return matchSpeech(said.slice(at).join(" "), verse, { done }).lostAt === undefined;
+}
 
 /** The best way so far to get to a word of the verse, and the last step on it. */
 type Way = {
@@ -303,8 +325,28 @@ export function matchSpeech(
     heard: "",
   }));
   let after = 0; // Words heard since the last one that fits.
+  let [right, wrong] = [0, 0]; // Words heard that fit, and that don't.
+  let [run, runStart] = [0, end]; // The words at the end that don't fit, and where they start.
+  let isRun = true;
+  let [tail, isTail] = [0, true]; // Words at the end that do fit.
+  let [lead, leadEnd] = [0, end]; // Words at the start that do fit, and where they stop.
   let j = end;
   for (let way = ways[end]; way?.back; way = way.back) {
+    const fits = way.state === "said" || way.state === "close";
+    if (fits) right += way.heard.length;
+    else wrong += way.heard.length;
+    // Short words sound like nearly anything, so those that are only close don't end the run.
+    const pair = [way.heard, wanted.slice(j - way.wanted, j)];
+    const isWeak = way.state === "close" && pair.some((words) => words.every(isShort));
+    isRun &&= !fits || isWeak;
+    if (isRun) run += fits ? 0.5 : way.heard.length;
+    if (isRun && !fits) runStart = j - way.wanted;
+    const isSure = fits && !isWeak;
+    isTail &&= isSure;
+    if (isTail) tail += way.heard.length;
+    const isSkipped = way.heard.length === 0 && isDone(j - 1);
+    if (isSure) lead += way.heard.length;
+    if (!isSure && !isSkipped) [lead, leadEnd] = [0, j - way.wanted];
     if (way.state) {
       for (let k = j - way.wanted; k < j; k++) {
         parts[k] = { state: way.state, heard: k === j - way.wanted ? way.heard.join(" ") : "" };
@@ -330,11 +372,20 @@ export function matchSpeech(
   });
   const final = words[words.length - 1]?.state;
   const left = words.filter(({ state }) => state === "waiting").length;
+  const finished = final !== undefined && final !== "waiting" && final !== "missed";
+  const endedElse =
+    left > 0 && left <= Math.max(2, verse.length * ENDING) && after > 0 && after >= left - 1;
+  // Someone who named the verse first, say, is saying the right words by now.
+  const isOther = wrong >= LOST && wrong > right && tail < BACK;
+  const begun = lead >= BACK ? leadEnd : 0;
+  const lostFrom = isOther ? begun : run >= LOST ? runStart : undefined;
+  const isLost =
+    lostFrom !== undefined && !finished && !endedElse && !isFineSince(heard, verse, done);
   return {
     words,
     reached: words.filter((word) => word.state !== "waiting").length,
-    finished: final !== undefined && final !== "waiting" && final !== "missed",
-    endedElse:
-      left > 0 && left <= Math.max(2, verse.length * ENDING) && after > 0 && after >= left - 1,
+    finished,
+    endedElse,
+    lostAt: isLost ? (owner[lostFrom] ?? verse.length) : undefined,
   };
 }

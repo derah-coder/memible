@@ -47,8 +47,52 @@ describe("Saying a verse", () => {
   it("asks again instead of failing someone when most of it was not heard", () => {
     const state = run(start(), listen, said("I have the weather is nice today"));
     expect(state.phase).toBe("ready");
-    expect(state.trouble).toBe("loud");
+    expect(state.trouble).toBe("other");
     expect(isMissed(state)).toBe(false);
+  });
+  it("notices other words, and keeps the ones that were right", () => {
+    const lostAt = (text: string) => follow(run(start(), listen), text).lostAt;
+    expect(lostAt("banana banana banana")).toBe(0);
+    expect(lostAt("the weather is lovely today and tomorrow and so on")).toBe(0);
+    expect(lostAt("blessed are the poor in spirit for theirs is the kingdom of heaven")).toBe(0);
+    expect(lostAt("for God so loved the world that he gave his only son")).toBe(0);
+    expect(lostAt("I have hidden your word in oh gosh I forgot everything")).toBe(6);
+    expect(lostAt("I have hidden your word in oh what comes next now")).toBe(6);
+    expect(lostAt("I have hidden jumping purple elephants dancing around")).toBe(3);
+    for (const text of [
+      "um",
+      "I have stored",
+      "I have hidden your word",
+      "in my heart I have hidden",
+      "I have hidden your word in my mind so that I will",
+      "I have hidden your word in my heart I might not",
+      "I have hidden your I have hidden your I have hidden your word in",
+      "psalm one hundred nineteen verse eleven I have hidden",
+    ])
+      expect(lostAt(text)).toBeUndefined();
+
+    const text = "I have hidden your word oh what comes next";
+    const heard = run(start(), listen, { type: "heard", text });
+    const stuck = run(heard, { type: "lost", text });
+    expect([stuck.phase, stuck.trouble, stuck.said]).toEqual(["ready", "other", 5]);
+    const rest = "in my heart that I might not sin against you";
+    const done = run(stuck, listen, said(rest));
+    expect(done.phase).toBe("done");
+    expect(isMissed(done)).toBe(false);
+  });
+  it("gives nothing for words they never said, even after a hint", () => {
+    const text = "I have hidden your word in oh gosh I forgot everything";
+    const heard = run(start(), listen, { type: "heard", text });
+    expect(run(heard, { type: "lost", text }).said).toBe(6);
+    expect(run(heard, { type: "hint" }, { type: "lost", text }).said).toBe(6);
+    const typed = run(start(), { type: "type" }, type("I have hidden"), { type: "say" }, listen);
+    expect(run(typed, { type: "lost", text: "banana banana banana" }).said).toBe(3);
+  });
+  it("starts again when none of it was this verse", () => {
+    const text = "for God so loved the world that he gave his only son";
+    const other = run(start(), listen, { type: "heard", text }, { type: "lost", text });
+    expect([other.phase, other.trouble, other.said]).toEqual(["ready", "other", 0]);
+    expect(isMissed(run(other, listen, said(TEXT)))).toBe(false);
   });
   it("counts being shown a word, or using more help than suggested", () => {
     const hinted = run(start(), listen, { type: "heard", text: "I have" }, { type: "hint" });

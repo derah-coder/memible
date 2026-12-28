@@ -90,6 +90,7 @@ export class Listener {
   private lastSound = 0;
   private watch: ReturnType<typeof setInterval> | undefined;
   private stopped: (() => void) | undefined;
+  private stopping: Promise<Heard> | undefined;
 
   constructor(private readonly events: Events) {}
 
@@ -99,6 +100,8 @@ export class Listener {
 
   /** Has to be called from a tap the first time, or phones refuse. */
   start(): void {
+    this.keepPast();
+    this.close(); // Never two at once.
     this.wanted = true;
     this.restarts = 0;
     this.lastWord = Date.now();
@@ -109,23 +112,32 @@ export class Listener {
   }
 
   /** Stops, and waits a moment for the last words to come in. */
-  async stop(): Promise<Heard> {
+  stop(): Promise<Heard> {
+    this.stopping ??= this.wind();
+    return this.stopping;
+  }
+
+  private async wind(): Promise<Heard> {
     this.wanted = false;
     clearInterval(this.watch);
-    if (this.recognition) {
+    const mine = this.recognition;
+    if (mine) {
       const ended = new Promise<void>((resolve) => {
         this.stopped = resolve;
         setTimeout(resolve, FINAL_WORDS);
       });
       try {
-        this.recognition.stop();
+        mine.stop();
       } catch {
         this.stopped?.();
       }
       await ended;
     }
-    this.keepPast();
-    this.close();
+    // A new one may have been opened in the meantime, and that one isn't finished.
+    if (this.recognition === mine) {
+      this.keepPast();
+      this.close();
+    }
     return this.heard;
   }
 
@@ -151,6 +163,7 @@ export class Listener {
   private close(): void {
     const old = this.recognition;
     this.recognition = undefined;
+    this.stopping = undefined;
     if (!old) return;
     old.onresult = old.onerror = old.onsoundstart = old.onend = null;
     try {

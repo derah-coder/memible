@@ -18,6 +18,8 @@ export type Phase =
 /** How they last chose to say it. The next card starts the same way. */
 export type Way = "say" | "type" | "check";
 export type Slip = { at: number; heard: string };
+/** Sound but no words, no words for a while, or words that weren't this verse at all. */
+export type Trouble = "loud" | "quiet" | "other";
 
 export type Practice = {
   words: string[];
@@ -44,8 +46,7 @@ export type Practice = {
   /** The words being said again after a slip. */
   fixing: number[] | undefined;
   fixed: boolean;
-  /** Sound but no words, or no words for a while. */
-  trouble: "loud" | "quiet" | undefined;
+  trouble: Trouble | undefined;
   typed: string;
   wrong: boolean;
   /** Words read aloud so far, and whether it was heard to the end. */
@@ -63,6 +64,7 @@ export type Action =
   | { type: "pause" }
   | { type: "heard"; text: string | Heard }
   | { type: "finished"; text: string | Heard }
+  | { type: "lost"; text: string | Heard }
   | { type: "trouble"; trouble: Practice["trouble"] }
   | { type: "blocked" }
   | { type: "type" }
@@ -79,13 +81,20 @@ export type Action =
   | { type: "wasRight" }
   | { type: "flip" };
 
-export function startPractice(text: string, how: SayIt, suggested: Level, way: Way): Practice {
+export function startPractice(
+  text: string,
+  how: SayIt,
+  suggested: Level,
+  way: Way,
+  /** For "Grow": where the new part starts. */
+  known?: number,
+): Practice {
   const words = wordsOf(text);
   const blank: Practice = {
     words,
     level: levelOf[how],
     suggested,
-    hidden: coveredBy(words, how),
+    hidden: coveredBy(words, how, known),
     task: TASK[how],
     phase: way === "check" ? "checking" : "ready",
     said: 0,
@@ -167,7 +176,7 @@ function finish(state: Practice): Practice {
   };
 }
 
-/** More words wrong than this share means the phone misheard, not that they forgot. */
+/** More words wrong than this share is not worth going through one by one. */
 const TOO_MANY = 0.4;
 
 function judge(state: Practice, text: string | Heard): Practice {
@@ -181,9 +190,31 @@ function judge(state: Practice, text: string | Heard): Practice {
   });
   if (slips.length === 0) return finish({ ...state, slips: [] });
   if (!state.fixing && slips.length > Math.max(2, places.length * TOO_MANY)) {
-    return { ...state, phase: "ready", said: 0, given: [], begun: false, trouble: "loud" };
+    return { ...state, phase: "ready", said: 0, given: [], begun: false, trouble: "other" };
   }
   return { ...state, phase: "slip", said: state.words.length, slips, trouble: undefined };
+}
+
+/** Other words came where the next ones should be. What was right stays done. */
+function lose(state: Practice, text: string | Heard): Practice {
+  const places = part(state);
+  const { words, lostAt = 0 } = follow(state, text);
+  // Done another way before that, so it stays done.
+  let said = places[lostAt] ?? state.words.length;
+  while (state.given.includes(said)) said++;
+  const wrong = places.filter((at, i) => {
+    const missed = /changed|missed/.test(words[i]?.state ?? "");
+    return missed && i < lostAt && !state.given.includes(at);
+  });
+  return {
+    ...state,
+    phase: "ready",
+    said,
+    given: upTo(said),
+    helped: [...new Set([...state.helped, ...wrong])],
+    begun: state.begun && said > 0,
+    trouble: "other",
+  };
 }
 
 function typeWords(state: Practice, text: string, last: boolean): Practice {
@@ -241,6 +272,8 @@ export function practise(state: Practice, action: Action): Practice {
     }
     case "finished":
       return state.phase === "listening" ? judge(state, action.text) : state;
+    case "lost":
+      return state.phase === "listening" ? lose(state, action.text) : state;
     case "trouble":
       return state.phase === "listening" ? { ...state, trouble: action.trouble } : state;
     case "blocked":
@@ -334,12 +367,19 @@ export function isMissed(state: Practice): boolean {
   return state.missed ?? (state.helped.length > 0 || state.eased);
 }
 
+/** Words went wrong and weren't put right. Doing it with more help isn't that. */
+export function isSlipped(state: Practice): boolean {
+  return state.missed ?? (state.helped.length > 0 && !state.fixed);
+}
+
 const TASK: Record<SayIt, string> = {
   Read: "Read it out loud",
   Gaps: "Say it with the missing words",
   Other: "Say it with the missing words",
   Ending: "Say it. The end is missing.",
   Beginning: "Say it. The start is missing.",
+  Every: "Say it with parts missing",
+  Grow: "Say it. The start is missing.",
   Letters: "Say it from the first letters",
   Memory: "Say it from memory",
 };
@@ -350,6 +390,7 @@ export function lineFor(state: Practice): string {
   const how = state.task;
   if (state.phase === "hearing") return "Listen, then say it";
   if (state.trouble === "loud") return "It’s too loud to hear you";
+  if (state.trouble === "other") return "That didn’t match. Try again.";
   if (state.phase === "listening" && state.heard && !state.begun) return "Your turn";
   if (state.phase === "checking") {
     return state.level === "Read" ? how : "Say it, then check the words";

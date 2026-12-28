@@ -3,6 +3,7 @@
  * Talking to the internet is in cloud.ts.
  */
 import { versesIn } from "./bible";
+import { dayKey } from "./days";
 import type { Progress } from "./plan";
 import { isWaiting, LEARNED } from "./schedule";
 import type { Verse } from "./verses";
@@ -62,9 +63,9 @@ export function shouldAsk(backup: Backup, progress: Progress): boolean {
   return backup.ready === true && !backup.email && !backup.asked && learned;
 }
 
-/** Every verse, counting each one inside a joined passage. */
-export function countVerses(progress: Progress): number {
-  return progress.verses.reduce((sum, { id }) => sum + versesIn(id).length, 0);
+/** Every verse, counting each one inside a joined passage, and none of them twice. */
+export function countVerses(progress: Pick<Progress, "verses">): number {
+  return new Set(progress.verses.flatMap(({ id }) => versesIn(id))).size;
 }
 
 /**
@@ -78,23 +79,46 @@ function further(mine: Verse, theirs: Verse): Verse {
     mine.lastSaid.localeCompare(theirs.lastSaid) ||
     (mine.turns?.done ?? 0) - (theirs.turns?.done ?? 0) ||
     Number(!isWaiting(mine)) - Number(!isWaiting(theirs));
-  return order >= 0 ? mine : theirs;
+  const [one, other] = order >= 0 ? [mine, theirs] : [theirs, mine];
+  // A passage joined by an older version doesn't know where its verses end.
+  return !one.ends && other.ends && one.text === other.text ? { ...one, ends: other.ends } : one;
+}
+
+/** What is left on one phone after starting over on another: what was said on a later day. */
+function sinceStart(progress: Progress, start = 0): Progress {
+  if ((progress.startedOver ?? 0) >= start) return progress;
+  const day = dayKey(new Date(start));
+  const later = Object.entries(progress.wordsByDay).filter(([one]) => one > day);
+  return {
+    ...progress,
+    verses: progress.verses.filter(({ lastSaid }) => lastSaid > day),
+    removed: [],
+    wordsByDay: Object.fromEntries(later),
+    startedOver: start,
+  };
 }
 
 /**
  * Two phones that both moved on become one. Nothing learned on either is lost, so a verse
- * removed on only one of them stays.
+ * removed on only one of them stays. Only starting over holds for both.
  */
-export function mergeProgress(mine: Progress, theirs: Progress): Progress {
+export function mergeProgress(one: Progress, other: Progress): Progress {
+  const mine = sinceStart(one, other.startedOver);
+  const theirs = sinceStart(other, one.startedOver);
   const byId = new Map(mine.verses.map((verse) => [verse.id, verse]));
   for (const verse of theirs.verses) {
     const known = byId.get(verse.id);
     byId.set(verse.id, known ? further(known, verse) : verse);
   }
-  // A passage joined on one phone takes the place of its single verses.
-  const joined = new Set(
-    [...byId.keys()].filter((id) => versesIn(id).length > 1).flatMap((id) => versesIn(id)),
-  );
+  // A passage made on one phone takes the place of its single verses, and of shorter passages.
+  const passages = [...byId.keys()].map(versesIn).filter((ids) => ids.length > 1);
+  const isInside = (id: string) => {
+    const mine = versesIn(id);
+    return passages.some(
+      (ids) => ids.length > mine.length && mine.every((one) => ids.includes(one)),
+    );
+  };
+  const joined = new Set([...byId.keys()].filter(isInside));
   const verses = [...byId.values()].filter(({ id }) => !joined.has(id));
   const have = new Set(verses.map(({ id }) => id));
   const waiting = new Set(verses.filter(isWaiting).map(({ id }) => id));
@@ -103,7 +127,11 @@ export function mergeProgress(mine: Progress, theirs: Progress): Progress {
   for (const [day, words] of Object.entries(mine.wordsByDay)) {
     days[day] = Math.max(words, days[day] ?? 0);
   }
-  const gone = new Map([...theirs.removed, ...mine.removed].map((verse) => [verse.id, verse]));
+  // What was learned of those is kept, in case they are ever added one at a time again.
+  const replaced = [...byId.values()].filter(({ id, said }) => joined.has(id) && said > 0);
+  const gone = new Map(
+    [...theirs.removed, ...mine.removed, ...replaced].map((verse) => [verse.id, verse]),
+  );
   return {
     ...theirs,
     ...mine,
@@ -119,7 +147,17 @@ export function mergeProgress(mine: Progress, theirs: Progress): Progress {
     ]
       .map((bundle) => ({ ...bundle, verseIds: bundle.verseIds.filter((id) => have.has(id)) }))
       .filter(({ verseIds }) => verseIds.length > 0),
-    removed: [...gone.values()].filter(({ id }) => !have.has(id) && !joined.has(id)),
+    removed: [...gone.values()].filter(({ id }) => !have.has(id)),
     wordsByDay: days,
   };
+}
+
+/**
+ * The first time a phone and an online copy meet, both sets are kept. Having started over with
+ * one of them says nothing about the other.
+ */
+export function joinProgress(one: Progress, other: Progress): Progress {
+  const { startedOver: _, ...mine } = one;
+  const { startedOver, ...theirs } = other;
+  return { ...mergeProgress(mine, theirs), ...(startedOver ? { startedOver } : {}) };
 }

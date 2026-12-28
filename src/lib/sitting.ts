@@ -1,14 +1,16 @@
 /** Which card comes next, and how far along a sitting is. */
 import { daysBetween } from "./days";
-import type { Exercise } from "./exercises";
-import { exerciseFor, finishVerse, todaysCards, type Progress } from "./plan";
+import { partName, type Go } from "./goes";
+import { finishVerse, goFor, todaysCards, type Progress } from "./plan";
 import { BY_HEART, isWaiting, type Level } from "./schedule";
-import { moreCards, turnsLeft, turnsOn } from "./turns";
+import { goalFor, moreCards, turnsLeft, turnsOn } from "./turns";
 import type { Verse } from "./verses";
 
 export type Sitting = {
-  /** Today's cards, an extra round after them, or only the one verse. */
+  /** Today's cards, extra ones after them, or only what one verse still has today. */
   kind: "today" | "more" | "one";
+  /** Extra ones of a single verse, opened from My verses. */
+  isSolo?: boolean;
   /** The verse being said. */
   id: string;
   /** Goes up with every card, so the same verse twice in a row still starts afresh. */
@@ -20,6 +22,8 @@ export type Sitting = {
   again: string[];
   /** Said right so far. It never goes down, so the bar at the top never does either. */
   right: number;
+  /** The verses it goes through, for the bar at the top. */
+  order: string[];
   /** The day it started. It stays that day past midnight. */
   day: Date;
 };
@@ -34,7 +38,29 @@ export function startSitting(
   const mine =
     kind === "one" ? progress.verses.filter((verse) => verse.id === id) : progress.verses;
   const right = kind === "more" ? 0 : rightToday(mine, day);
-  return { kind, id, turn: 0, rest: [], again: [], right, day, ...(level ? { level } : {}) };
+  const order = kind === "today" ? orderOf(progress, day) : kind === "one" ? [id] : [];
+  return { kind, id, turn: 0, rest: [], again: [], order, right, day, ...(level ? { level } : {}) };
+}
+
+/** Today's verses: the ones that are done, then the rest in the order they come. */
+function orderOf(progress: Progress, day: Date): string[] {
+  const left = todaysCards(progress, day).map(({ id }) => id);
+  const done = progress.verses
+    .filter((verse) => (turnsOn(verse, day)?.of ?? 0) > 0 && !left.includes(verse.id))
+    .map(({ id }) => id);
+  return [...done, ...left];
+}
+
+/** One verse on its own: what it still has today, or as many extra goes as it wants. */
+export function startOne(progress: Progress, id: string, today: Date): Sitting {
+  const verse = progress.verses.find((one) => one.id === id);
+  const isNew = verse?.lastSaid === "" && !verse.old;
+  if (!verse || isNew || turnsLeft(verse, today) > 0) {
+    return startSitting("one", id, progress, today);
+  }
+  const more = goalFor(verse, progress.settings?.size) - 1;
+  const rest = Array.from({ length: more }, () => id);
+  return { ...startSitting("more", id, progress, today), rest, isSolo: true };
 }
 
 /** Before this hour a sitting from the evening before still belongs to that evening. */
@@ -117,8 +143,8 @@ export type Outcome = {
   again: boolean;
   /** How many more times it is to be said today, whatever the sitting. */
   today: number;
-  /** It is the very next card, practised this way. */
-  now: Exercise | undefined;
+  /** It is the very next card, practised this way. A passage says which part of it. */
+  now: { how: Go["how"]; part?: string | undefined } | undefined;
   /** The day it comes back. */
   due: string;
   byHeart: boolean;
@@ -146,25 +172,56 @@ export function outcomeOf(
   return {
     again,
     today: verse ? turnsLeft(verse, today) : 0,
-    now: again && next.id === verse.id ? exerciseFor(after.progress, verse, today) : undefined,
+    now: again && next.id === verse.id ? nowOf(progress, after.progress, verse, today) : undefined,
     due: (verse ?? after.joined)?.due ?? "",
     byHeart: verse !== undefined && verse.step >= BY_HEART,
     left: next ? cardsLeft(after.progress, next) : 0,
   };
 }
 
+function nowOf(before: Progress, after: Progress, verse: Verse, today: Date) {
+  const was = before.verses.find(({ id }) => id === verse.id) ?? verse;
+  const go = goFor(after, verse, today);
+  return { how: go.how, part: partName(verse, goFor(before, was, today), go) };
+}
+
+export type Bar = { done: number; total: number; isNow: boolean };
+
+/** One bar for every verse of the sitting, filled as far as its day has come. */
+export function barsOf(progress: Progress, sitting: Sitting): Bar[] {
+  const { day, right, id } = sitting;
+  const left = cardsLeft(progress, sitting);
+  const ids = sitting.order.includes(id) ? sitting.order : [];
+  if (ids.length === 0) return [{ done: right, total: right + left, isNow: true }];
+  return ids.map((one) => {
+    const verse = progress.verses.find((each) => each.id === one);
+    const isNow = one === id;
+    if (!verse) return { done: 1, total: 1, isNow }; // Joined into a passage, so it is done.
+    const said = turnsOn(verse, day)?.right ?? 0;
+    const more = leftOf(verse, progress, sitting);
+    const total = Math.max(1, said + more);
+    // Nothing more to say today is a full bar, also when it was left for another day.
+    return { done: more === 0 ? total : said, total, isNow };
+  });
+}
+
+/** How often a verse is still to be said in this sitting. The one on screen counts once at least. */
+function leftOf(verse: Verse, progress: Progress, { id, day }: Sitting): number {
+  const size = progress.settings?.size;
+  if (verse.id !== id) return turnsLeft(verse, day, size);
+  // A new one started early isn't due yet, so its goal is counted as if it were.
+  const isNew = verse.lastSaid === "" && (!verse.old || isWaiting(verse));
+  const early = isNew ? { ...verse, due: "0" } : verse;
+  return Math.max(1, turnsLeft(early, day, size));
+}
+
 /** Cards still to say, with the one on screen. */
 export function cardsLeft(progress: Progress, sitting: Sitting): number {
-  const today = sitting.day;
   if (sitting.kind === "more") return sitting.rest.length + 1;
   const isOne = sitting.kind === "one";
   return progress.verses.reduce((sum, verse) => {
     if (isOne && verse.id !== sitting.id) return sum;
-    if (verse.id !== sitting.id) return sum + turnsLeft(verse, today);
-    // A new one started early isn't due yet, so its goal is counted as if it were.
-    const isNew = verse.lastSaid === "" && (!verse.old || isWaiting(verse));
-    const early = isNew ? { ...verse, due: "0" } : verse;
-    return sum + Math.max(1, turnsLeft(early, today));
+    return sum + leftOf(verse, progress, sitting);
   }, 0);
 }
 
