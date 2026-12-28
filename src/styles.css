@@ -10,6 +10,7 @@
 @import "./styles/my-verses.css";
 @import "./styles/welcome.css";
 @import "./styles/backup.css";
+@import "./styles/impact.css";
 @theme inline {
   --font-sans: "Nunito", sans-serif;
   --color-background: var(--paper);

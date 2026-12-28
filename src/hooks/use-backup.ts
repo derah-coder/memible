@@ -217,7 +217,12 @@ export function useBackup(
       }
       const mine = latest.current.progress;
       const isEmpty = !mine || mine.verses.length === 0;
-      const next = isEmpty ? copy.progress : joinProgress(mine, copy.progress);
+      const found = copy.progress;
+      const next = !isEmpty
+        ? joinProgress(mine, found)
+        : mine?.settings?.uncounted
+          ? { ...found, settings: { ...found.settings, uncounted: true } }
+          : found;
       latest.current.progress = latest.current.adopt(next);
       change({ email, copy: copy.version, unsaved: !isEmpty, asked: true, sent: undefined });
       if (!isEmpty) syncQuietly();

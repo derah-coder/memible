@@ -21,6 +21,8 @@ describe("moveBetween", () => {
     expect(moveBetween("bundle", "add")).toBe("back");
     expect(moveBetween("you", "backup")).toBe("on");
     expect(moveBetween("backup", "you")).toBe("back");
+    expect(moveBetween("you", "impact")).toBe("on");
+    expect(moveBetween("impact", "you")).toBe("back");
   });
 
   it("only moves the words between two goes", () => {

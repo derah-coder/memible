@@ -29,6 +29,8 @@ export type Settings = {
   size?: Size;
   /** How they like to go through a verse. */
   way?: Way;
+  /** They don't want to be part of the totals. See lib/count.ts. */
+  uncounted?: boolean;
 };
 
 export type Progress = {
@@ -46,6 +48,8 @@ export type Progress = {
   listens?: boolean;
   /** What they chose on the You screen. */
   settings?: Settings;
+  /** A random id for the totals, so that two phones of one person count as one. */
+  person?: string;
   /** When they last started over while it was backed up, so another phone doesn't undo it. */
   startedOver?: number;
 };

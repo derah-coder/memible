@@ -149,6 +149,14 @@ export function mergeProgress(one: Progress, other: Progress): Progress {
       .filter(({ verseIds }) => verseIds.length > 0),
     removed: [...gone.values()].filter(({ id }) => !have.has(id)),
     wordsByDay: days,
+    // What was only chosen on the other phone holds here too.
+    ...(mine.settings && theirs.settings
+      ? { settings: { ...theirs.settings, ...mine.settings } }
+      : {}),
+    // The same one whichever phone goes first.
+    ...(mine.person && theirs.person
+      ? { person: mine.person < theirs.person ? mine.person : theirs.person }
+      : {}),
   };
 }
 

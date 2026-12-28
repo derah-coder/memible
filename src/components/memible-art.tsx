@@ -46,7 +46,8 @@ const MAX_DOTS = 40;
  * The full sun on the all-done screen: one ray per word of today's verses, thinned out past 64,
  * and a dot around it for every extra card said after them.
  */
-export function FullSun({ words, extra = 0 }: { words: string[]; extra?: number }) {
+export function FullSun(props: { words: string[]; extra?: number; isTicked?: boolean }) {
+  const { words, extra = 0, isTicked = true } = props;
   const shown =
     words.length > MAX_RAYS
       ? Array.from(
@@ -80,7 +81,7 @@ export function FullSun({ words, extra = 0 }: { words: string[]; extra?: number 
         />
       ))}
       <circle className="sun-fill" cx="140" cy="140" r="84" />
-      <path className="sun-tick" d="M123 142l12 12 23-24" />
+      {isTicked && <path className="sun-tick" d="M123 142l12 12 23-24" />}
     </svg>
   );
 }

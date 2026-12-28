@@ -8,6 +8,7 @@ import { BackupRow, KeepScreen, RestoreScreen } from "@/components/backup-screen
 import { BundlePreview, BundleProgress } from "@/components/bundle-screen";
 import { HomeScreen } from "@/components/home-screen";
 import { Splash } from "@/components/memible-art";
+import { ImpactRow, ImpactScreen } from "@/components/impact-screen";
 import { MyVersesScreen } from "@/components/my-verses-screen";
 import { PracticeScreen } from "@/components/practice-screen";
 import { Stage } from "@/components/stage";
@@ -17,6 +18,8 @@ import { Toast, type Notice } from "@/components/toast";
 import { FirstVerseScreen, OldVersesScreen, WelcomeScreen } from "@/components/welcome-screens";
 import { YouScreen } from "@/components/you-screen";
 import { useBackup } from "@/hooks/use-backup";
+import { useCount } from "@/hooks/use-count";
+import { useImpact } from "@/hooks/use-impact";
 import { useProgress } from "@/hooks/use-progress";
 import { shouldAsk } from "@/lib/backup";
 import type { BibleVerse } from "@/lib/bible";
@@ -71,6 +74,7 @@ const views = [
   "find",
   "backup",
   "restore",
+  "impact",
 ] as const;
 type View = (typeof views)[number];
 
@@ -204,6 +208,15 @@ function Index() {
       else setNotice({ text: "That link didn’t work" });
     },
   );
+
+  useCount(progress, today, testing === undefined, (person) => {
+    if (!progress) return;
+    save({ ...progress, person });
+    backup.changed({ ...progress, person });
+  });
+  const isExample = search.demo === 1 && search.view === "impact";
+  const isAsking = search.view === "you" || search.view === "impact";
+  const impact = useImpact(backup.email, today, isAsking && testing === undefined, isExample);
 
   useEffect(() => {
     if (!splash) return;
@@ -379,12 +392,13 @@ function Index() {
 
   /** Everything goes but what they set. */
   const startOver = () => {
-    const { settings, listens } = progress;
+    const { settings, listens, person } = progress;
     const blank = newProgress();
     const next = {
       ...blank,
       ...(settings ? { settings } : {}),
       ...(listens ? { listens } : {}),
+      ...(person ? { person } : {}),
       ...(backup.email ? { startedOver: Date.now() } : {}),
     };
     keepWithUndo(next, "Your verses are gone");
@@ -441,6 +455,7 @@ function Index() {
     (view === "bundle" && !search.bundle && !(named && bundleOf(progress, named.id))) ||
     (view === "first" && !isNew) ||
     ((view === "backup" || view === "restore") && !backup.isReady) ||
+    (view === "impact" && (impact === "notYours" || (!backup.email && !isExample))) ||
     (view === "practice" && isNew);
   const shown: View = isGone ? "home" : view;
 
@@ -606,6 +621,12 @@ function Index() {
             }}
             onStartOver={startOver}
             isBackedUp={backup.email !== undefined}
+            impact={
+              impact &&
+              impact !== "notYours" && (
+                <ImpactRow impact={impact} onOpen={() => open({ view: "impact" })} />
+              )
+            }
             backup={
               <BackupRow
                 backup={backup}
@@ -616,6 +637,9 @@ function Index() {
             }
           />
         );
+
+      case "impact":
+        return <ImpactScreen impact={impact} today={today} isExample={isExample} onClose={back} />;
 
       case "first":
         return (

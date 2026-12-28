@@ -6,6 +6,7 @@ import {
   Repeat,
   RotateCcw,
   Snail,
+  Users,
   Volume1,
   Volume2,
 } from "lucide-react";
@@ -46,6 +47,8 @@ export function YouScreen(props: {
   /** The row about the backup, once that is set up. */
   backup: ReactNode;
   isBackedUp: boolean;
+  /** The row to the owner's page. Nothing for everyone else. */
+  impact: ReactNode;
 }) {
   const { progress, today, way, onSettings } = props;
   const heart = progress.verses.filter(isByHeart);
@@ -71,6 +74,7 @@ export function YouScreen(props: {
         ))}
       </dl>
 
+      {props.impact && <RowGroup label="Only you see this">{props.impact}</RowGroup>}
       <RowGroup label="Practice">
         <PickRow
           Icon={Repeat}
@@ -103,6 +107,13 @@ export function YouScreen(props: {
 
       <RowGroup label="Your verses">
         {props.backup}
+        <SwitchRow
+          Icon={Users}
+          title="Count me in"
+          hint="Adds to Memible’s totals, never your verses"
+          on={!progress.settings?.uncounted}
+          onChange={(on) => onSettings({ uncounted: !on })}
+        />
         <HelpRow />
         {count > 0 && (
           <StartOverRow count={count} isBackedUp={props.isBackedUp} onYes={props.onStartOver} />

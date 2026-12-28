@@ -10,11 +10,17 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as CountRouteImport } from './routes/count'
 import { Route as VoiceClipRouteImport } from './routes/voice/$clip'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CountRoute = CountRouteImport.update({
+  id: '/count',
+  path: '/count',
   getParentRoute: () => rootRouteImport,
 } as any)
 const VoiceClipRoute = VoiceClipRouteImport.update({
@@ -25,27 +31,31 @@ const VoiceClipRoute = VoiceClipRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/count': typeof CountRoute
   '/voice/$clip': typeof VoiceClipRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/count': typeof CountRoute
   '/voice/$clip': typeof VoiceClipRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/count': typeof CountRoute
   '/voice/$clip': typeof VoiceClipRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/voice/$clip'
+  fullPaths: '/' | '/count' | '/voice/$clip'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/voice/$clip'
-  id: '__root__' | '/' | '/voice/$clip'
+  to: '/' | '/count' | '/voice/$clip'
+  id: '__root__' | '/' | '/count' | '/voice/$clip'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  CountRoute: typeof CountRoute
   VoiceClipRoute: typeof VoiceClipRoute
 }
 
@@ -56,6 +66,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/count': {
+      id: '/count'
+      path: '/count'
+      fullPath: '/count'
+      preLoaderRoute: typeof CountRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/voice/$clip': {
@@ -70,6 +87,7 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  CountRoute: CountRoute,
   VoiceClipRoute: VoiceClipRoute,
 }
 export const routeTree = rootRouteImport
