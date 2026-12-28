@@ -1,6 +1,8 @@
 /** Small pieces shared by more than one screen. */
+import { useNavigate } from "@tanstack/react-router";
 import { Check, ChevronLeft, X } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
+import { Sunrise } from "./memible-art";
 
 /** The close button, title and an optional button on the right. */
 export function ScreenTop(props: {
@@ -75,14 +77,35 @@ export function ActionBar({ children }: { children: ReactNode }) {
 }
 
 /** Adding needs the Bible's words, and those need internet the first time. */
-export function NoInternet({ onRetry }: { onRetry: () => void }) {
+export function NoInternet({ onRetry, isNew }: { onRetry: () => void; isNew?: boolean }) {
+  const navigate = useNavigate();
+  const goHome = () =>
+    void navigate({
+      to: "/",
+      search: ({ view: _view, card: _card, bundle: _bundle, topic: _topic, ...rest }) => rest,
+      replace: true,
+    });
   return (
-    <div className="no-internet" role="status">
-      <h2>No internet</h2>
-      <p>You need it to add verses. Your cards still work.</p>
-      <button type="button" className="gold-button" onClick={onRetry}>
-        Try again
-      </button>
+    <div className="no-internet">
+      <Sunrise still cloudy />
+      <section role="status">
+        <h2>No internet</h2>
+        <p>
+          You need it to add verses.
+          {!isNew && (
+            <>
+              <br />
+              Your cards still work.
+            </>
+          )}
+        </p>
+        <button type="button" className="gold-button" onClick={isNew ? onRetry : goHome}>
+          {isNew ? "Try again" : "Say today’s cards"}
+        </button>
+        <button type="button" className="panel-link" onClick={isNew ? goHome : onRetry}>
+          {isNew ? "Go back" : "Try again"}
+        </button>
+      </section>
     </div>
   );
 }

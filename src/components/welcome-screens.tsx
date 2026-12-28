@@ -47,7 +47,7 @@ export function FirstVerseScreen(props: {
           </li>
         ))}
       </ul>
-      {failed && <NoInternet onRetry={retry} />}
+      {failed && <NoInternet onRetry={retry} isNew />}
       <button type="button" className="quiet-link" onClick={props.onFind}>
         Find another verse
       </button>
@@ -81,7 +81,7 @@ export function OldVersesScreen(props: {
         isStep
         onClose={props.onClose}
       />
-      {failed && <NoInternet onRetry={retry} />}
+      {failed && <NoInternet onRetry={retry} isNew />}
       <section className="verse-list" aria-label="Verses you may know">
         {list.map((verse) => (
           <button

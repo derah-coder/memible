@@ -71,6 +71,30 @@ export function FullSun({ words }: { words: string[] }) {
   );
 }
 
+/** The big sun over a finished passage: one ray for each of its verses. */
+export function PassageSun({ verses }: { verses: number }) {
+  const turn = verses > 1 ? 120 / (verses - 1) : 0;
+  const thick = Math.max(5, Math.min(16, 200 / verses));
+  return (
+    <svg className="passage-sun" viewBox="0 0 390 330" aria-hidden="true">
+      {Array.from({ length: verses }, (_, i) => (
+        <rect
+          key={i}
+          className="ray-said"
+          x={195 + 150}
+          y={262 - thick / 2}
+          width={i % 2 ? 42 : 56}
+          height={thick}
+          rx={thick / 2}
+          transform={`rotate(${verses > 1 ? -150 + turn * i : -90} 195 262)`}
+        />
+      ))}
+      <circle className="sun-fill" cx="195" cy="262" r="128" />
+      <path className="sun-tick" d="M171 214l17 17 33-35" />
+    </svg>
+  );
+}
+
 /** The sun coming up from behind the first card, for a first day back. */
 export function SideSun() {
   const rays = [12, 18, 13, 20, 14, 20, 13, 16];
@@ -131,8 +155,8 @@ const SPLASH_RAYS: [width: number, turn: number][] = [
   [47, -22],
 ];
 
-/** The sun rising over an open Bible. The splash and Welcome share it. */
-export function Sunrise({ still = false }: { still?: boolean }) {
+/** The sun rising over an open Bible. Without internet it is behind a cloud. */
+export function Sunrise({ still = false, cloudy = false }: { still?: boolean; cloudy?: boolean }) {
   return (
     // "slice" crops the picture on other phone shapes instead of stretching the sun.
     <svg
@@ -157,6 +181,14 @@ export function Sunrise({ still = false }: { still?: boolean }) {
         </g>
         <circle cx="195" cy="452" r="128" />
       </g>
+      {cloudy && (
+        <g className="cloud">
+          <circle cx="196" cy="378" r="34" />
+          <circle cx="240" cy="356" r="46" />
+          <circle cx="288" cy="376" r="36" />
+          <rect x="162" y="372" width="162" height="40" rx="20" />
+        </g>
+      )}
       <path
         className="page-edge"
         d="M0 480C48 438 146 438 195 490C244 438 342 438 390 480V844H0Z"

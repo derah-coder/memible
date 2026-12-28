@@ -368,17 +368,25 @@
 }
 
 /* A whole passage is learned */
-.bundle-done .full-sun {
-  width: 330px;
-  height: 330px;
-  margin-top: 50px;
+.passage-sun {
+  position: absolute;
+  top: calc(var(--rise, 286px) - 286px);
+  left: 50%;
+  width: 390px;
+  transform: translateX(-50%);
+}
+.passage-sun .sun-tick {
+  stroke-width: 10;
+}
+.joined-cards {
+  position: relative;
+  margin-top: var(--rise, 286px);
 }
 .bundle-done .edge-card {
   height: 90px;
   margin-bottom: -58px;
 }
 .bundle-done .edge-card:nth-child(1) {
-  margin-top: -110px;
   background: var(--sky);
 }
 .joined-cards section {
@@ -399,8 +407,7 @@
   font-weight: 700;
 }
 .joined-date {
-  margin: auto 0 18px;
-  padding-top: 28px;
+  margin: 56px 0 18px;
   font-size: 22px;
   line-height: 1.3;
   font-weight: 900;

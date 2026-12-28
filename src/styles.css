@@ -320,8 +320,17 @@ button:focus-visible {
   .next-verse p {
     margin: 4px 0 18px;
   }
-  .bundle-done .full-sun {
-    margin-top: 16px;
+  .no-internet section {
+    top: 62%;
+  }
+  .no-internet p {
+    margin: 4px 0 14px;
+  }
+  .bundle-done {
+    --rise: 210px;
+  }
+  .joined-cards .joined-date {
+    margin: 28px 0 14px;
   }
   .first-cards {
     margin-top: 12px;
@@ -363,12 +372,8 @@ button:focus-visible {
     width: 120px;
     height: 120px;
   }
-  .bundle-done .full-sun {
-    width: 230px;
-    height: 230px;
-  }
-  .bundle-done .edge-card:nth-child(1) {
-    margin-top: -90px;
+  .bundle-done {
+    --rise: 176px;
   }
   .bundle-done .edge-card {
     margin-bottom: -72px;

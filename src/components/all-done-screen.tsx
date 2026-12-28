@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { ComingBack } from "./coming-back";
-import { FullSun } from "./memible-art";
+import { FullSun, PassageSun } from "./memible-art";
 import { backLabel, dateLabel, dayKey } from "@/lib/days";
 import { bundleOf, nameIn, offeredVerse, type Progress } from "@/lib/plan";
 import { comingVerses } from "@/lib/schedule";
@@ -68,7 +68,7 @@ export function BundleDoneScreen(props: {
   const length = verse.reference.length;
   return (
     <div className="bundle-done">
-      <FullSun words={QUIET_DAY} />
+      <PassageSun verses={to - from + 1} />
       <div className="joined-cards">
         <span className="edge-card" aria-hidden="true" />
         <span className="edge-card" aria-hidden="true" />
