@@ -6,6 +6,27 @@ This project was built with [Lovable](https://lovable.dev).
 
 **Live app**: https://memible.lovable.app
 
+## What it does
+
+- **Brings verses back.** Each verse returns after 1 day, 3 days, 1 week, 3 weeks, 2 months, 6 months, then once a year. Miss a word and it comes back sooner.
+- **Listens.** Say the verse and Memible checks each word, then lets you fix just the part you missed. You can also type it, hear it, or check yourself.
+- **Four levels of help.** Read, Gaps, Letters and Memory.
+- **The whole Bible.** Pick any verses, or start a bundle that opens a new verse every three days.
+- **Old verses too.** Add verses you learned years ago, and one comes back each day.
+- **Works without internet** after the first visit.
+
+The text is the [Berean Standard Bible](https://berean.bible), which is in the public domain.
+
+## Try it
+
+| Add this to the address | What it does                       |
+| ----------------------- | ---------------------------------- |
+| `?demo=1`               | Opens with verses already in place |
+| `?fresh=1`              | Opens as if it's your first visit  |
+| `?days=3`               | Pretends it's 3 days later         |
+
+These use a separate copy, so your own verses are never changed.
+
 ## Build with Lovable
 
 Continue developing this project in the [Lovable editor](https://lovable.dev/projects/ee5aa031-396a-42c1-9fec-67c34240ff61).
@@ -24,3 +45,5 @@ cd <repository-name>
 npm i
 npm run dev
 ```
+
+Run the checks with `npx tsc --noEmit`, `npx eslint src` and `npx vitest run`.

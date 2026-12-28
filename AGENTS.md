@@ -30,8 +30,17 @@ use the editor.
 <!-- LOVABLE:END -->
 
 ## Memible architecture
-- Use TanStack Start for the phone-first web app, with a centered phone-width desktop presentation.
-- Keep exact Bible text in src/lib/verses.ts, review rules in src/lib/schedule.ts, and palette in src/colors.css so they can evolve independently.
-- Each screen has its own file in src/components/; src/routes/index.tsx only decides which one shows and saves the result.
-- ?days=3 pretends it is 3 days later, for testing. It works on a separate copy of the progress and must never change the real one.
-- Access device persistence only through src/lib/progress.ts; no backend or microphone until explicitly requested.
+- TanStack Start, phone first, with a centered phone-width layout on laptops.
+- `src/routes/index.tsx` only decides which screen shows and saves the result. Each screen has its own file in `src/components/`, and its styles in `src/styles/`.
+- Rules live in plain functions with tests: `src/lib/schedule.ts` (when a verse comes back), `src/lib/plan.ts` (today's cards, bundles, old verses, days away), `src/lib/practice.ts` (the steps of one practice), `src/lib/match.ts` (comparing what was heard with the verse). Change a rule there, never in a screen.
+- The Bible is in `public/bible/bsb/`, one file per book, loaded through `src/lib/bible.ts`. Never retype or reword a verse. `src/lib/verses.ts` only holds the demo verses, word for word from the same text.
+- Never paste ESV or other copyrighted Bible text into code, tests or prompts. The ESV will come from its own service, through a server function, with the key in Secrets.
+- Progress is saved on the device, only through `src/lib/progress.ts`. If its shape changes, old saved progress must still load.
+- The microphone (`src/lib/listener.ts`) is only on between Start and Pause or the end of the verse. Practice also works by typing, and by checking yourself.
+- `public/sw.js` keeps the app working without internet. It only runs in the published app, not in the editor's preview.
+- Colors are only in `src/colors.css`. No red. Dark blue means selected. Gold is the one main action.
+- One main action and few words per screen. Plain words, no jargon.
+
+## Testing by hand
+- `?demo=1` opens with a set of verses, `?fresh=1` opens as a first visit, and `?days=3` pretends it is 3 days later. They can be combined, use a separate copy of the progress, and must never change the real one.
+- Before pushing: `npx tsc --noEmit`, `npx eslint src`, `npx vitest run`.

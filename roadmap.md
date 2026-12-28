@@ -1,4 +1,15 @@
 # Memible
-- [x] Build the five supplied screens and device-saved verse practice.
-- [x] Test come-back rules, help levels, and date simulation.
-- [x] Check the phone layout and complete practice in the browser.
+
+- [x] Say, type, hear or check a verse, with four levels of help
+- [x] Show the word that was different, and fix just that part
+- [x] Verses come back on the return days, and sooner after a miss
+- [x] Add any verses from the whole Bible, or start a bundle
+- [x] What's on your mind: verses for a feeling or a moment
+- [x] My verses: see them all, hear one, or remove one
+- [x] First visit, old verses, and an easy first day back
+- [x] Works without internet
+- [ ] Try listening on real phones
+- [ ] ESV as the first choice, plus King James and World English
+- [ ] Back up verses and move them to a new phone
+- [ ] Daily reminder
+- [ ] Find a verse by its words
