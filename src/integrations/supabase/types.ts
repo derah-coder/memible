@@ -14,7 +14,25 @@ export type Database = {
   }
   public: {
     Tables: {
-      [_ in never]: never
+      backups: {
+        Row: {
+          progress: NonNullable<Json>
+          user_id: string
+          version: number
+        }
+        ComputedFields: never
+        Insert: {
+          progress: NonNullable<Json>
+          user_id?: string
+          version?: number
+        }
+        Update: {
+          progress?: NonNullable<Json>
+          user_id?: string
+          version?: number
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never

@@ -16,3 +16,9 @@
 - [ ] ESV as the first choice, plus King James and World English
 - [ ] Daily reminder
 - [ ] Find a verse by its words
+
+## Backend for backups
+
+- [x] Create one private backup per signed-in person
+- [x] Allow email sign-in and new sign-ups; turn off Google
+- [ ] Show the 6-digit code in both sign-in emails (waiting for a sender domain)
