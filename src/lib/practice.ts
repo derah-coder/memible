@@ -330,6 +330,7 @@ export function lineFor(state: Practice): string {
   const how = HOW[state.level];
   if (state.phase === "hearing") return "Listen, then say it";
   if (state.trouble === "loud") return "It’s too loud to hear you";
+  if (state.phase === "listening" && state.heard && !state.begun) return "Your turn";
   if (state.phase === "checking") {
     return state.level === "Read" ? how : "Say it, then check the words";
   }

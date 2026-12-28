@@ -6,6 +6,7 @@ import { VersePreview } from "./verse-words";
 import { agoLabel } from "@/lib/days";
 import { bundleLine, isShortDayToday, levelFor, type Progress } from "@/lib/plan";
 import type { Level } from "@/lib/schedule";
+import { turnsLeft, turnsOn } from "@/lib/turns";
 import type { Verse } from "@/lib/verses";
 
 const sayIt: Record<Level, string> = {
@@ -17,9 +18,18 @@ const sayIt: Record<Level, string> = {
 
 /** More cards than this and the rest are counted instead of shown. */
 const MOST_BEHIND = 4;
+/** A short phone hides this many of those, so the gold button stays on screen. */
+const HIDDEN_WHEN_SHORT = 2;
 
 function saidLabel(times: number): string {
   return times === 1 ? "Said once" : `Said ${times} times`;
+}
+
+/** When it was last said, or how often it is still to come today. */
+function whenSaid(verse: Verse, today: Date): string {
+  if (!turnsOn(verse, today)) return agoLabel(verse.lastSaid, today);
+  const left = turnsLeft(verse, today);
+  return left === 1 ? "Once more today" : `${left} more today`;
 }
 
 type Props = {
@@ -46,10 +56,11 @@ export function HomeScreen(props: Props) {
   // The next card sits right behind the front one, so the last one is at the top.
   const behind = others.slice(0, MOST_BEHIND).reverse();
   const more = others.length - behind.length;
+  const isFull = behind.length === MOST_BEHIND;
   const line = bundleLine(progress, front);
   const isNew = front.said === 0 && !front.old;
   return (
-    <div className={`home ${welcome ? "is-welcome" : ""} ${behind.length > 3 ? "is-full" : ""}`}>
+    <div className={`home ${welcome ? "is-welcome" : ""} ${isFull ? "is-full" : ""}`}>
       <header className="topbar">
         <h1>{welcome ? "Welcome back" : "Today’s cards"}</h1>
         {nav}
@@ -65,7 +76,12 @@ export function HomeScreen(props: Props) {
         </div>
       )}
       <section className="card-stack" aria-label="Today’s cards">
-        {more > 0 && <p className="more-cards">{more} more after these</p>}
+        {isFull && (
+          <p className={`more-cards ${more > 0 ? "" : "only-short"}`}>
+            <span className="when-tall">{more}</span>
+            <span className="only-short">{more + HIDDEN_WHEN_SHORT}</span> more after these
+          </p>
+        )}
         {behind.map((verse) => (
           <button
             key={verse.id}
@@ -86,7 +102,7 @@ export function HomeScreen(props: Props) {
                   <Tally count={front.said} />
                   {saidLabel(front.said)}
                 </span>
-                <span>{agoLabel(front.lastSaid, today)}</span>
+                <span>{whenSaid(front, today)}</span>
               </>
             ) : (
               <span className="new-pill">{isNew ? "New" : "From before"}</span>
@@ -111,12 +127,16 @@ export function HomeScreen(props: Props) {
           </button>
         </article>
       </section>
-      <ComingBack verses={progress.verses} today={today} show={3} />
+      <ComingBack
+        verses={progress.verses.filter((verse) => turnsLeft(verse, today) === 0)}
+        today={today}
+        show={3}
+      />
     </div>
   );
 }
 
 function WhenSaid({ verse, today }: { verse: Verse; today: Date }) {
-  if (verse.lastSaid) return <span className="back-ago">{agoLabel(verse.lastSaid, today)}</span>;
+  if (verse.lastSaid) return <span className="back-ago">{whenSaid(verse, today)}</span>;
   return <span className="new-pill">{verse.old ? "From before" : "New"}</span>;
 }

@@ -17,6 +17,7 @@ import {
   type Level,
   type Review,
 } from "./schedule";
+import { inTurn, nextLevel, saidToday, takeTurn, turnsOn } from "./turns";
 import type { Bundle, Verse } from "./verses";
 import { wordsOf } from "./words";
 
@@ -210,6 +211,8 @@ function isShortDay(progress: Progress, id: string, today: Date): boolean {
 
 /** Today's suggestion. After a long break it is one level easier. */
 export function levelFor(progress: Progress, verse: Verse, today: Date): Level {
+  const turns = turnsOn(verse, today);
+  if (turns) return nextLevel(turns);
   const tried = verse.lastSaid !== "";
   if (verse.old && !tried) return "Memory";
   // Three weeks apart means it was known by heart last time, however few days it took.
@@ -219,6 +222,8 @@ export function levelFor(progress: Progress, verse: Verse, today: Date): Level {
 
 /** When a verse comes back if it is said now. */
 export function reviewFor(progress: Progress, verse: Verse, missed: boolean, today: Date): Review {
+  // The first time each day decides. Saying it again that day is only practice.
+  if (verse.lastSaid === dayKey(today)) return { step: verse.step, due: verse.due };
   const tomorrow = dayKey(shiftDays(today, 1));
   if (verse.lastSaid === "") {
     // An old verse that is still there skips ahead three weeks.
@@ -244,10 +249,13 @@ export function finishVerse(
   id: string,
   missed: boolean,
   today: Date,
+  used?: Level,
 ): Finished {
   const verse = progress.verses.find((one) => one.id === id);
   if (!verse) return { progress };
   const todayKey = dayKey(today);
+  const suggested = levelFor(progress, verse, today);
+  const turns = { missed, level: used ?? suggested, suggested };
   const said = verse.lastSaid === todayKey ? verse.said : verse.said + 1;
   const words = wordsOf(verse.text).length;
   let next = change(progress, id, {
@@ -255,6 +263,7 @@ export function finishVerse(
     said,
     lastSaid: todayKey,
     offered: "",
+    turns: takeTurn(verse, turns, today, saidToday(progress.verses, today) + 1),
   });
   next = {
     ...next,
@@ -306,7 +315,7 @@ function join(progress: Progress, id: string, today: Date) {
 export function removeVerse(progress: Progress, id: string): Progress {
   const verse = progress.verses.find((one) => one.id === id);
   if (!verse) return progress;
-  const { offered: _offered, ...kept } = verse;
+  const { offered: _offered, turns: _turns, ...kept } = verse;
   const next: Progress = {
     ...progress,
     verses: progress.verses.filter((one) => one.id !== id),
@@ -428,13 +437,23 @@ function shortDay(progress: Progress, today: Date): Progress {
   };
 }
 
-/** Today's cards in the order they are said. */
+/** Today's cards in the order they are said, with the ones to say again. */
 export function todaysCards(progress: Progress, today: Date): Verse[] {
+  return inTurn(firstCards(progress, today), progress.verses, today);
+}
+
+function firstCards(progress: Progress, today: Date): Verse[] {
   const due = dueVerses(progress.verses, today);
   if (progress.welcome?.day !== dayKey(today)) return due;
   const order = progress.welcome.ids;
   const at = (verse: Verse) => (order.includes(verse.id) ? order.indexOf(verse.id) : order.length);
   return [...due].sort((a, b) => at(a) - at(b));
+}
+
+/** Words said today, and the most on any day before. */
+export function wordsSaid(progress: Progress, today: Date): { words: number; best: number } {
+  const { [dayKey(today)]: words = 0, ...before } = progress.wordsByDay;
+  return { words, best: Math.max(0, ...Object.values(before)) };
 }
 
 export function isShortDayToday(progress: Progress, today: Date): boolean {

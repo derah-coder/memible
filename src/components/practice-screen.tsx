@@ -1,18 +1,27 @@
 import { Check, Eye, Mic, MicOff, X } from "lucide-react";
-import type { CSSProperties } from "react";
+import { useState, type CSSProperties } from "react";
 import { LevelPicker } from "./level-picker";
 import { HalfSun, type RayTone } from "./memible-art";
-import { panelHeight, PracticePanel } from "./practice-panel";
+import { panelHeight, PracticePanel, type Result } from "./practice-panel";
 import { Speaker } from "./icons";
 import { VerseWords, type WordLook } from "./verse-words";
 import { usePractice } from "@/hooks/use-practice";
 import { useVisibleHeight } from "@/hooks/use-visible-height";
 import { backLabel } from "@/lib/days";
 import { covered, isMissed, lineFor, type Practice, type Way } from "@/lib/practice";
-import { BY_HEART, type Level, type Review } from "@/lib/schedule";
+import type { Level } from "@/lib/schedule";
+import type { Outcome } from "@/lib/sitting";
 import type { Verse } from "@/lib/verses";
 
 const MOST_EDGES = 4;
+
+/** When the next card is the same verse again. */
+const AGAIN: Record<Level, string> = {
+  Read: "Read it once more",
+  Gaps: "Again, with gaps",
+  Letters: "Again, with first letters",
+  Memory: "Again, from memory",
+};
 
 type Props = {
   verse: Verse;
@@ -21,46 +30,56 @@ type Props = {
   suggested: Level;
   way: Way;
   listens: boolean;
-  position: number;
-  total: number;
-  /** Cards still to say after this one. */
+  starts: boolean;
+  /** Cards said right in this sitting, and those still to say with this one. */
+  right: number;
   left: number;
-  /** When it comes back, by whether a word was missed. */
-  review: (missed: boolean) => Review;
+  /** What happens next, by whether a word was missed and the help used. */
+  outcome: (missed: boolean, level: Level) => Outcome;
   onListens: () => void;
   onWay: (way: Way) => void;
   onNotice: (text: string) => void;
-  onNext: (missed: boolean) => void;
+  onNext: (missed: boolean, level: Level) => void;
   onClose: () => void;
 };
 
 export function PracticeScreen(props: Props) {
-  const { verse, today, suggested, position, total, left, review } = props;
+  const { verse, today, suggested, right, left } = props;
   const practice = usePractice(props);
   const { state } = practice;
   const { phase, words } = state;
   useVisibleHeight(phase === "typing");
 
   const missed = isMissed(state);
-  const good = review(false);
-  const sooner = review(true);
-  const result = {
-    back: backLabel((missed ? sooner : good).due, today),
-    byHeart: !missed && good.step >= BY_HEART,
-    // Nothing to correct when both answers bring it back on the same day.
-    canFlip: good.due !== sooner.due && !state.fixed,
+  // Kept once they move on, so nothing changes under the button they just pressed.
+  const [kept, setKept] = useState<Result>();
+  const good = props.outcome(false, state.level);
+  const sooner = props.outcome(true, state.level);
+  const mine = missed ? sooner : good;
+  const result: Result = kept ?? {
+    back: mine.now ? AGAIN[mine.now] : mine.again ? "Again in a bit" : backLabel(mine.due, today),
+    byHeart: mine.byHeart && !mine.again,
+    // Nothing to correct when both answers lead to the same place, or when it was only read.
+    canFlip:
+      (good.due !== sooner.due || good.left !== sooner.left) &&
+      !state.fixed &&
+      (missed || state.level !== "Read"),
+    button: mine.now ? "Keep going" : mine.left > 0 ? "Next card" : "Finish",
   };
   const tallest = Math.max(
-    panelHeight({ ...state, phase: "done" }, { ...result, byHeart: good.step >= BY_HEART }),
+    panelHeight({ ...state, phase: "done" }, { ...result, byHeart: good.byHeart && !good.again }),
     panelHeight({ ...state, phase: "slip" }, result),
     // The first time, it asks before it listens.
     props.listens ? 0 : panelHeight({ ...state, phase: "asking" }, result),
   );
-  const edges = Math.min(MOST_EDGES, left);
+  const edges = Math.min(MOST_EDGES, left - 1);
+  const total = right + left;
+  const done = right + (phase === "done" && !missed ? 1 : 0);
   const choosing =
     !state.fixing &&
     state.trouble !== "loud" &&
     (phase === "ready" ||
+      (phase === "listening" && !state.begun && !state.heard && !state.trouble) ||
       phase === "blocked" ||
       phase === "checking" ||
       (phase === "typing" && !state.begun && !state.wrong));
@@ -77,8 +96,15 @@ export function PracticeScreen(props: Props) {
           <X size={26} strokeWidth={2.6} />
         </button>
         {total > 1 && (
-          <span>
-            {position} of {total}
+          <span
+            className="sitting"
+            role="progressbar"
+            aria-label="Today’s practice"
+            aria-valuemin={0}
+            aria-valuemax={total}
+            aria-valuenow={done}
+          >
+            <i style={{ width: `${(100 * done) / total}%` }} />
           </span>
         )}
       </header>
@@ -112,10 +138,10 @@ export function PracticeScreen(props: Props) {
         <PracticePanel
           practice={practice}
           result={result}
-          last={left === 0}
           onNext={() => {
             practice.quiet();
-            props.onNext(missed);
+            setKept(result);
+            props.onNext(missed, state.level);
           }}
         />
       </div>

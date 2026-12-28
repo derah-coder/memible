@@ -9,6 +9,7 @@ This project was built with [Lovable](https://lovable.dev).
 ## What it does
 
 - **Brings verses back.** Each verse returns after 1 day, 3 days, 1 week, 3 weeks, 2 months, 6 months, then once a year. Miss a word and it comes back sooner.
+- **Never just once.** In one sitting each verse returns two or three times, with less help each time. Then keep going for as long as you like.
 - **Listens.** Say the verse and Memible checks each word, then lets you fix just the part you missed. You can also type it, hear it, or check yourself.
 - **Reads to you.** Barry Hays reads any verse aloud, as slowly as you like.
 - **Four levels of help.** Read, Gaps, Letters and Memory.

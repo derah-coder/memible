@@ -20,7 +20,8 @@ type Failure = { status?: number | undefined; code?: string | undefined; message
 function troubleOf(error: Failure): Trouble {
   if (typeof navigator !== "undefined" && !navigator.onLine) return "offline";
   if (error.status === 429) return "wait";
-  if (/fetch|network|timeout|abort/i.test(error.message ?? "")) return "offline";
+  if (/fetch|network|load failed|connection|time(d )?out|abort/i.test(error.message ?? ""))
+    return "offline";
   return "other";
 }
 
@@ -43,7 +44,9 @@ export async function isCloudReady(): Promise<boolean> {
       ask("/rest/v1/backups?select=version&limit=0"),
     ]);
     const { external } = settings as { external?: { email?: boolean } };
-    return external?.email === true && table.status !== 404;
+    // Without a sign-in the table says no, which still means it is there.
+    const isThere = table.ok || ((await table.json()) as { code?: string }).code === "42501"; // Not allowed
+    return external?.email === true && isThere;
   } catch {
     return false;
   }
@@ -94,17 +97,19 @@ export async function readCopy(): Promise<Copy | undefined> {
   return { progress: data.progress, version: data.version };
 }
 
-/** Saves over the copy numbered `seen`. False when another phone saved in between. */
-async function writeCopy(progress: Progress, seen: number): Promise<boolean> {
+/** Saves over the copy numbered `seen`. Gives back its new number, or 0 if another phone was first. */
+async function writeCopy(progress: Progress, seen: number): Promise<number> {
   const id = await userId();
-  const row = { progress, version: seen + 1 };
+  // A new copy starts at the time, so it never has the number of one that was deleted.
+  const version = seen === 0 ? Math.floor(Date.now() / 1000) : seen + 1;
+  const row = { progress, version };
   if (seen === 0) {
     const { error } = await backups()
       .insert({ ...row, user_id: id })
       .abortSignal(soon());
-    if (error?.code === "23505") return false;
+    if (error?.code === "23505") return 0;
     check(error);
-    return true;
+    return version;
   }
   const { data, error } = await backups()
     .update(row)
@@ -113,7 +118,7 @@ async function writeCopy(progress: Progress, seen: number): Promise<boolean> {
     .select("version")
     .abortSignal(soon());
   check(error);
-  return (data ?? []).length > 0;
+  return (data ?? []).length > 0 ? version : 0;
 }
 
 /** Brings this phone and the copy together. Gives back what both should now hold. */
@@ -132,8 +137,8 @@ export async function syncCopy(
         : { progress: mine, copy: kept.version };
     }
     const next = isNew ? mergeProgress(mine, kept.progress) : mine;
-    const seen = kept?.version ?? 0;
-    if (await writeCopy(next, seen)) return { progress: next, copy: seen + 1 };
+    const saved = await writeCopy(next, kept?.version ?? 0);
+    if (saved) return { progress: next, copy: saved };
   }
   throw new BackupError("other");
 }

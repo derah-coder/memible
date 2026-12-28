@@ -1,5 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { countVerses, mergeProgress, readBackup, writeBackup, type Backup } from "@/lib/backup";
+import {
+  countVerses,
+  isBackupKey,
+  mergeProgress,
+  readBackup,
+  writeBackup,
+  type Backup,
+} from "@/lib/backup";
 import {
   BackupError,
   deleteCopy,
@@ -14,11 +21,13 @@ import type { Progress } from "@/lib/plan";
 
 /** Waits for a pause in the saving, so a sitting isn't sent word by word. */
 const PAUSE = 1500;
+/** After a failure. A sign-in that couldn't be renewed keeps failing for a minute. */
+const RETRY = 65_000;
 const STOPPED: Partial<Backup> = { email: undefined, copy: 0, unsaved: false, sent: undefined };
 
 /**
  * Keeps the online copy up to date. It never gets in the way: when it can't save, it tries again
- * the next time the app is opened, comes back online, or something changes. Off while testing.
+ * after a minute, when the phone comes back online, or when something changes. Off while testing.
  */
 export function useBackup(
   progress: Progress | null,
@@ -37,6 +46,8 @@ export function useBackup(
   }, []);
 
   const running = useRef(false);
+  /** Asked for while it was running. */
+  const again = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   /** Throws when it didn't work. */
@@ -48,7 +59,8 @@ export function useBackup(
       for (let moved = true; moved;) {
         const sent = latest.current.progress;
         if (!sent) return;
-        const got = await syncCopy(sent, readBackup());
+        const before = readBackup();
+        const got = await syncCopy(sent, before);
         // They may have said another card in the meantime.
         const since: Progress = latest.current.progress ?? sent;
         moved = since !== sent;
@@ -56,7 +68,10 @@ export function useBackup(
           const next = moved ? mergeProgress(since, got.progress) : got.progress;
           latest.current.progress = latest.current.adopt(next);
         }
-        change({ copy: got.copy, unsaved: moved });
+        // Another tab's change may not have reached this one yet.
+        const elsewhere = readBackup().edits !== before.edits;
+        change({ copy: got.copy, unsaved: moved || elsewhere });
+        if (!moved && elsewhere) again.current = true;
       }
     } catch (error) {
       const trouble = error instanceof BackupError ? error.trouble : "other";
@@ -71,7 +86,31 @@ export function useBackup(
       running.current = false;
     }
   }, [change]);
-  const syncQuietly = useCallback(() => void sync().catch(() => undefined), [sync]);
+  const syncQuietly = useCallback(() => {
+    if (running.current) {
+      again.current = true;
+      return;
+    }
+    again.current = false;
+    void sync()
+      .then(
+        () => PAUSE,
+        () => (again.current ? PAUSE : RETRY),
+      )
+      .then((wait) => {
+        const { email, unsaved } = readBackup();
+        if (!email || !unsaved || running.current) return;
+        clearTimeout(timer.current);
+        timer.current = setTimeout(() => retry.current?.(), wait);
+      });
+  }, [sync]);
+  const retry = useRef<(() => void) | undefined>(undefined);
+  useEffect(() => {
+    retry.current = syncQuietly;
+    return () => {
+      retry.current = undefined;
+    };
+  }, [syncQuietly]);
 
   const isOpen = isReal && progress !== null;
   useEffect(() => {
@@ -80,12 +119,17 @@ export function useBackup(
       void isCloudReady().then((ready) => ready && change({ ready }));
     }
     syncQuietly();
+    const onStorage = (event: StorageEvent) => {
+      if (isBackupKey(event.key)) setBackup(readBackup());
+    };
     document.addEventListener("visibilitychange", syncQuietly);
     window.addEventListener("online", syncQuietly);
+    window.addEventListener("storage", onStorage);
     return () => {
       clearTimeout(timer.current);
       document.removeEventListener("visibilitychange", syncQuietly);
       window.removeEventListener("online", syncQuietly);
+      window.removeEventListener("storage", onStorage);
     };
   }, [isOpen, syncQuietly, change]);
 
@@ -97,8 +141,9 @@ export function useBackup(
     changed: (next: Progress) => {
       if (!isReal) return;
       latest.current.progress = next;
-      if (!readBackup().email) return;
-      change({ unsaved: true });
+      const { email, edits = 0 } = readBackup();
+      if (!email) return;
+      change({ unsaved: true, edits: edits + 1 });
       clearTimeout(timer.current);
       timer.current = setTimeout(syncQuietly, PAUSE);
     },
@@ -109,9 +154,12 @@ export function useBackup(
     /** Turns backup on. If this email already has verses, both sets are kept. */
     keep: async (email: string, code: string) => {
       await enterCode(email, code);
-      change({ email, copy: 0, unsaved: true, asked: true, sent: undefined });
+      change({ email, copy: 0, unsaved: true, asked: true });
       try {
         await sync();
+        // Nothing was sent if this phone couldn't even remember the email.
+        if (readBackup().copy === 0) throw new BackupError("other");
+        change({ sent: undefined }); // Only now, or the screen would jump back meanwhile.
       } catch (error) {
         change(STOPPED);
         await leaveCloud().catch(() => undefined);
@@ -123,9 +171,16 @@ export function useBackup(
     /** Brings the verses back to this phone. Gives back how many, or 0 if there are none. */
     restore: async (email: string, code: string): Promise<number> => {
       await enterCode(email, code);
-      change({ sent: undefined });
-      const copy = await readCopy();
+      let copy;
+      try {
+        copy = await readCopy();
+      } catch (error) {
+        change({ sent: undefined }); // The code is used up, so it takes a new one.
+        await leaveCloud().catch(() => undefined);
+        throw error;
+      }
       if (!copy || copy.progress.verses.length === 0) {
+        change({ sent: undefined });
         await leaveCloud();
         return 0;
       }
@@ -133,7 +188,7 @@ export function useBackup(
       const isEmpty = !mine || mine.verses.length === 0;
       const next = isEmpty ? copy.progress : mergeProgress(mine, copy.progress);
       latest.current.progress = latest.current.adopt(next);
-      change({ email, copy: copy.version, unsaved: !isEmpty, asked: true });
+      change({ email, copy: copy.version, unsaved: !isEmpty, asked: true, sent: undefined });
       if (!isEmpty) syncQuietly();
       return countVerses(next);
     },

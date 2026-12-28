@@ -5,7 +5,14 @@ import type { PracticeControls } from "@/hooks/use-practice";
 import { canListen } from "@/lib/listener";
 import { isMissed, slipLine, type Practice } from "@/lib/practice";
 
-export type Result = { back: string; byHeart: boolean; canFlip: boolean };
+export type Result = {
+  /** When it comes back: later today, or the day. */
+  back: string;
+  byHeart: boolean;
+  canFlip: boolean;
+  /** What the button says. */
+  button: string;
+};
 
 /** How tall the dark panel is at each step. The verse is sized to fit above the tallest one. */
 export function panelHeight(state: Practice, result: Result): number {
@@ -31,12 +38,11 @@ const keepKeyboard = (event: MouseEvent) => event.preventDefault();
 type Props = {
   practice: PracticeControls;
   result: Result;
-  last: boolean;
   onNext: () => void;
 };
 
 /** The dark card under the sun: whatever can be done next, and little else. */
-export function PracticePanel({ practice, result, last, onNext }: Props) {
+export function PracticePanel({ practice, result, onNext }: Props) {
   const { state } = practice;
   return (
     <section
@@ -44,14 +50,20 @@ export function PracticePanel({ practice, result, last, onNext }: Props) {
       style={{ height: panelHeight(state, result) }}
       aria-label="Practice controls"
     >
-      <Controls practice={practice} result={result} last={last} onNext={onNext} />
+      <Controls practice={practice} result={result} onNext={onNext} />
     </section>
   );
 }
 
-function Controls({ practice, result, last, onNext }: Props) {
+function Controls({ practice, result, onNext }: Props) {
   const { state } = practice;
   const reading = state.level === "Read" && !state.fixing;
+  const hearIt = (
+    <button type="button" className="panel-white" onClick={practice.hear}>
+      <Speaker />
+      {state.heard ? "Hear it again" : "Hear it"}
+    </button>
+  );
   const typeInstead = (
     <button type="button" className="panel-line" onClick={practice.type}>
       Type it instead
@@ -99,12 +111,7 @@ function Controls({ practice, result, last, onNext }: Props) {
       }
       return (
         <div className="panel-pair">
-          {reading && (
-            <button type="button" className="panel-white" onClick={practice.hear}>
-              <Speaker />
-              {state.heard ? "Hear it again" : "Hear it"}
-            </button>
-          )}
+          {reading && hearIt}
           {typeInstead}
         </div>
       );
@@ -127,6 +134,14 @@ function Controls({ practice, result, last, onNext }: Props) {
           </div>
         );
       }
+      if (!state.trouble && (state.fixing ? state.said === state.fixing[0] : !state.begun)) {
+        return (
+          <div className="panel-pair">
+            {reading ? hearIt : showNext}
+            {typeInstead}
+          </div>
+        );
+      }
       return (
         <div className="panel-pair">
           {!reading && showNext}
@@ -143,12 +158,7 @@ function Controls({ practice, result, last, onNext }: Props) {
             </button>
           ) : (
             <>
-              {reading && (
-                <button type="button" className="panel-white" onClick={practice.hear}>
-                  <Speaker />
-                  {state.heard ? "Hear it again" : "Hear it"}
-                </button>
-              )}
+              {reading && hearIt}
               {typeInstead}
             </>
           )}
@@ -227,7 +237,7 @@ function Controls({ practice, result, last, onNext }: Props) {
           <h2 aria-live="polite">{result.byHeart ? "Known by heart" : result.back}</h2>
           {result.byHeart && <p>It comes back once a year</p>}
           <button type="button" className="panel-next" onClick={onNext}>
-            {last ? "Finish" : "Next card"}
+            {result.button}
           </button>
           {result.canFlip && (
             <button type="button" className="panel-link" onClick={practice.flip}>

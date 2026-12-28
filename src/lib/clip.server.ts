@@ -9,6 +9,9 @@ import { asWholeMp3 } from "./mp3";
 type Places = number[][];
 const places = import.meta.glob<{ default: Places }>("../data/hays/*.json");
 
+/** About 40 verses. More than that is nobody practising. */
+const MOST_BYTES = 3_000_000;
+
 const CLIP = /^([1-3]?[A-Z]{2,3})\.(\d{1,3})\.(\d{1,3})(?:-(\d{1,3}))?$/;
 
 /** The first and last byte of a verse or passage, or nothing if there is no such verse. */
@@ -24,6 +27,7 @@ export async function findClip(id: string) {
   const first = spot(Number(from));
   const last = spot(Number(to));
   if (!first.size || !last.size || last.start < first.start) return undefined;
+  if (last.start + last.size - first.start > MOST_BYTES) return undefined;
   return {
     url: `https://audio.bible.helloao.org/api/BSB/${code}/${Number(chapter)}/audio/hays.mp3`,
     start: first.start,

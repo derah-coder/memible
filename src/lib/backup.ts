@@ -18,6 +18,8 @@ export type Backup = {
   copy: number;
   /** Something here isn't in the copy yet. */
   unsaved: boolean;
+  /** Goes up with every change, so a save can tell whether another tab changed something. */
+  edits?: number;
   /** Already asked once, so never again. */
   asked?: boolean;
   /** A code was sent here. Reading the email can make a phone reload the app. */
@@ -44,6 +46,11 @@ export function writeBackup(backup: Backup): void {
   }
 }
 
+/** Another tab changed something about the backup. */
+export function isBackupKey(key: string | null): boolean {
+  return key === KEY;
+}
+
 /** Where a code is on its way to, if it still works. */
 export function waitingFor(backup: Backup, now = Date.now()): string | undefined {
   return backup.sent && now - backup.sent.at < CODE_LASTS ? backup.sent.to : undefined;
@@ -60,11 +67,16 @@ export function countVerses(progress: Progress): number {
   return progress.verses.reduce((sum, { id }) => sum + versesIn(id).length, 0);
 }
 
-/** The one that was said last. A verse that has opened beats the same one still waiting. */
+/**
+ * The one said on more days, then the one said last. Days come first, or picking a known verse
+ * again on a new phone would undo years of it. A verse that has opened beats the same
+ * one still waiting.
+ */
 function further(mine: Verse, theirs: Verse): Verse {
   const order =
-    mine.lastSaid.localeCompare(theirs.lastSaid) ||
     mine.said - theirs.said ||
+    mine.lastSaid.localeCompare(theirs.lastSaid) ||
+    (mine.turns?.done ?? 0) - (theirs.turns?.done ?? 0) ||
     Number(!isWaiting(mine)) - Number(!isWaiting(theirs));
   return order >= 0 ? mine : theirs;
 }

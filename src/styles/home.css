@@ -179,6 +179,18 @@
   line-height: 1.3;
   font-weight: 700;
 }
+.only-short {
+  display: none;
+}
+@media (max-height: 600px) {
+  .is-full .back-card:nth-of-type(-n + 2),
+  .when-tall {
+    display: none;
+  }
+  .only-short {
+    display: revert;
+  }
+}
 
 /* The first day back after a long break */
 .is-welcome {
@@ -281,6 +293,7 @@
   background: var(--sky);
 }
 .full-sun {
+  overflow: visible;
   flex: none;
   width: 280px;
   height: 280px;
@@ -300,9 +313,23 @@
   line-height: 1.35;
   text-align: center;
 }
+.all-done > .gold-button {
+  margin-top: 26px;
+}
+.words-line {
+  margin-top: 12px;
+  color: var(--ink);
+  font-size: 17px;
+  line-height: 1.4;
+  font-weight: 700;
+  text-align: center;
+}
+.sun-dot {
+  fill: var(--sun);
+}
 .all-done .coming {
   --row: 54px;
-  margin-top: 60px;
+  margin-top: 34px;
 }
 .all-done .coming li:first-child {
   background: var(--white);

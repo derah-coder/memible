@@ -37,6 +37,17 @@ describe("two phones become one", () => {
     expect(both.verses.find(({ id }) => id === "JHN.3.16")?.said).toBe(3);
   });
 
+  it("keeps a verse known by heart when it was started again on a new phone", () => {
+    const old = verse("PSA.23.1", { said: 9, step: 7, lastSaid: "2026-06-01", due: "2027-06-01" });
+    const again = verse("PSA.23.1", { said: 3, step: 1, lastSaid: "2026-12-20" });
+    for (const both of [
+      mergeProgress(holding([again]), holding([old])),
+      mergeProgress(holding([old]), holding([again])),
+    ]) {
+      expect(both.verses[0]).toMatchObject({ said: 9, step: 7, due: "2027-06-01" });
+    }
+  });
+
   it("comes out the same whichever phone goes first", () => {
     const a = holding([verse("PSA.23.1", { said: 2 }), verse("JHN.3.16")]);
     const b = holding([verse("PSA.23.1", { said: 3 }), verse("ROM.12.12")]);

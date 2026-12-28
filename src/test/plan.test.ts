@@ -47,7 +47,7 @@ describe("Bundles", () => {
     expect(cards(progress, 0)).toEqual(["PSA.100.1"]);
     expect(bundleLine(progress, progress.verses[0]!)).toBe("Day 1 of 3, then verse 2 opens");
     progress = sayAll(progress, 0);
-    expect(cards(progress, 0)).toEqual([]);
+    expect(cards(progress, 0)).toEqual(["PSA.100.1"]); // Twice more today.
     progress = sayAll(progress, 1);
     expect(progress.queue).toEqual(["PSA.100.2", "PSA.100.3"]);
     progress = sayAll(progress, 4);

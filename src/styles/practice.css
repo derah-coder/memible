@@ -22,7 +22,23 @@
   justify-content: space-between;
   padding-top: 14px;
   color: var(--grey);
-  font-size: 15px;
+}
+/* How far along today is. It only moves on when a card was said right. */
+.sitting {
+  flex: 1;
+  height: 12px;
+  margin: 0 4px 0 14px;
+  border-radius: 6px;
+  background: var(--sky);
+  overflow: hidden;
+}
+.sitting i {
+  display: block;
+  height: 100%;
+  min-width: 12px;
+  border-radius: 6px;
+  background: var(--sun);
+  transition: width 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .practice h1 {
   margin-top: 4px;

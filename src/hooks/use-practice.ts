@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useReducer, useRef } from "react";
+import { useCallback, useEffect, useLayoutEffect, useReducer, useRef } from "react";
 import { flushSync } from "react-dom";
 import { canListen, Listener } from "@/lib/listener";
 import { follow, practise, startPractice, type Way } from "@/lib/practice";
@@ -20,6 +20,8 @@ type Options = {
   way: Way;
   /** They already said yes to listening. */
   listens: boolean;
+  /** Opened by a tap on "Say it" or "Next card", so it starts without another. */
+  starts: boolean;
   onListens: () => void;
   onWay: (way: Way) => void;
   onNotice: (text: string) => void;
@@ -38,6 +40,7 @@ export function usePractice(options: Options) {
   const listener = useRef<Listener | null>(null);
   const settle = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const stopReading = useRef<(() => void) | undefined>(undefined);
+  const tapped = useRef(true);
 
   const quiet = useCallback(() => {
     clearTimeout(settle.current);
@@ -79,7 +82,8 @@ export function usePractice(options: Options) {
     listener.current?.clear();
   };
 
-  const listen = () => {
+  /** `byItself` is after a reading, when there was no tap and a phone may say no. */
+  const listen = (byItself = false) => {
     quiet();
     listener.current ??= new Listener({
       heard: (text) => {
@@ -94,7 +98,7 @@ export function usePractice(options: Options) {
       trouble: (trouble) => dispatch({ type: "trouble", trouble }),
       blocked: (kind) => {
         if (kind === "microphone") {
-          dispatch({ type: "blocked" });
+          dispatch({ type: tapped.current ? "blocked" : "pause" });
           return;
         }
         dispatch({ type: "check" });
@@ -102,9 +106,23 @@ export function usePractice(options: Options) {
         latest.current.options.onNotice("Listening isn’t working right now");
       },
     });
+    tapped.current = !byItself;
     dispatch({ type: "listen" });
     listener.current.start();
   };
+
+  const begin = () => {
+    if (!canListen()) check();
+    else if (!options.listens) dispatch({ type: "ask" });
+    else listen();
+  };
+  // Runs inside the tap that opened the card: some phones only allow the microphone then.
+  const opened = useRef(false);
+  useLayoutEffect(() => {
+    if (opened.current) return;
+    opened.current = true;
+    if (options.starts && state.phase === "ready") begin();
+  });
 
   const read = (from: number, slow: boolean) => {
     quiet();
@@ -120,6 +138,7 @@ export function usePractice(options: Options) {
   const afterReading = (toEnd: boolean) => {
     dispatch({ type: "stopPlaying", toEnd });
     if (!canListen()) dispatch({ type: "check" });
+    else if (toEnd && options.listens) listen(true);
   };
 
   const check = () => {
@@ -143,17 +162,13 @@ export function usePractice(options: Options) {
           quiet();
           dispatch({ type: "pause" });
         }
-      } else if (state.phase === "ready") {
-        if (!canListen()) check();
-        else if (!options.listens) dispatch({ type: "ask" });
-        else listen();
-      }
+      } else if (state.phase === "ready") begin();
     },
     allowListening: () => {
       options.onListens();
       listen();
     },
-    listen,
+    listen: () => listen(),
     check,
     type: () => {
       quiet();
@@ -168,7 +183,8 @@ export function usePractice(options: Options) {
       if (canListen()) {
         dispatch({ type: "say" });
         options.onWay("say");
-      } else check();
+      }
+      begin();
     },
     typed: (text: string) => dispatch({ type: "typed", text }),
     // Both keep the box ready for the next word, so the keyboard stays open.
@@ -185,6 +201,7 @@ export function usePractice(options: Options) {
     fix: () => {
       listener.current?.clear();
       dispatch({ type: "fix" });
+      begin();
     },
     wasRight: () => dispatch({ type: "wasRight" }),
     flip: () => dispatch({ type: "flip" }),

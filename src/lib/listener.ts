@@ -58,6 +58,8 @@ function joinResults(results: Heard): string {
 
 const LOUD_AFTER = 6000;
 const QUIET_AFTER = 12000;
+/** It starts by itself, so there is twice as long to think before the first word. */
+const PATIENCE = 2;
 /** Restarts with no words in between before giving up. */
 const MOST_RESTARTS = 20;
 const FINAL_WORDS = 1300;
@@ -192,7 +194,7 @@ export class Listener {
 
   private checkTrouble(): void {
     const now = Date.now();
-    const waited = now - this.lastWord;
+    const waited = (now - this.lastWord) / (this.text ? 1 : PATIENCE);
     if (this.lastSound > this.lastWord && waited > LOUD_AFTER) this.events.trouble("loud");
     else if (waited > QUIET_AFTER) this.events.trouble("quiet");
   }

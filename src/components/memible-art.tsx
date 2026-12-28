@@ -40,9 +40,13 @@ export function HalfSun({ words, tones }: { words: string[]; tones: RayTone[] })
 }
 
 const MAX_RAYS = 64;
+const MAX_DOTS = 40;
 
-/** The full sun on the all-done screen: one ray per word said today, thinned out past 64. */
-export function FullSun({ words }: { words: string[] }) {
+/**
+ * The full sun on the all-done screen: one ray per word of today's verses, thinned out past 64,
+ * and a dot around it for every extra card said after them.
+ */
+export function FullSun({ words, extra = 0 }: { words: string[]; extra?: number }) {
   const shown =
     words.length > MAX_RAYS
       ? Array.from(
@@ -63,6 +67,16 @@ export function FullSun({ words }: { words: string[] }) {
           height={thick}
           rx={thick / 2}
           transform={`rotate(${-90 + (360 * i) / shown.length} 140 140)`}
+        />
+      ))}
+      {Array.from({ length: Math.min(MAX_DOTS, extra) }, (_, i) => (
+        <circle
+          key={i}
+          className="sun-dot"
+          cx={140}
+          cy={140 - 147}
+          r={5}
+          transform={`rotate(${(360 * i) / MAX_DOTS} 140 140)`}
         />
       ))}
       <circle className="sun-fill" cx="140" cy="140" r="84" />

@@ -1,6 +1,8 @@
 # Memible
 
 - [x] Say, type, hear or check a verse, with four levels of help
+- [x] Verses return in the same sitting, with less help each time, and "Keep going" after
+- [x] One tap to start a card
 - [x] Show the word that was different, and fix just that part
 - [x] Verses come back on the return days, and sooner after a miss
 - [x] Add any verses from the whole Bible, or start a bundle

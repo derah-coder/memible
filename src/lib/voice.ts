@@ -2,7 +2,7 @@
  * Reads a verse aloud: Barry Hays when there is a recording and internet, and the phone's own
  * voice when there isn't. Nothing plays until it is asked to.
  */
-import { hasPhoneVoice, speak, type Playing } from "./phone-voice";
+import { hasPhoneVoice, speak, unlockPhoneVoice, type Playing } from "./phone-voice";
 import type { Verse } from "./verses";
 import { letterCount } from "./words";
 
@@ -13,8 +13,12 @@ const PATIENCE = 7000;
 const TICK = 60;
 const SLOW = 0.75;
 
+/** Phones keep recordings for good. Raise this when src/data/hays changes. */
+const EDITION = 1;
+const recordingOf = (id: string) => `/voice/${id}?v=${EDITION}`;
+
 /** The verse on screen, fetched ahead so a tap plays it at once. */
-let ahead: { id: string; url?: string } | undefined;
+let ahead: { id: string; url?: string; missing?: boolean } | undefined;
 
 /** One player for everything, because phones only let one that was tapped make a sound. */
 let player: HTMLAudioElement | undefined;
@@ -28,8 +32,9 @@ export function getReady({ id, version }: Spoken): void {
   if (ahead?.id === loaded) loaded = ""; // The player's sound just went away.
   const mine: typeof ahead = { id };
   ahead = mine;
-  fetch(`/voice/${id}`)
+  fetch(recordingOf(id))
     .then((response) => {
+      if (response.status === 404) mine.missing = true;
       if (!response.ok) throw new Error(`No recording of ${id}`);
       return response.blob();
     })
@@ -37,7 +42,7 @@ export function getReady({ id, version }: Spoken): void {
       if (ahead === mine) mine.url = URL.createObjectURL(sound);
     })
     .catch(() => {
-      if (ahead === mine) ahead = undefined; // Try again when it is asked for.
+      if (ahead === mine && !mine.missing) ahead = undefined; // Try again when it is asked for.
     });
 }
 
@@ -62,7 +67,7 @@ function playRecording(
 ): () => void {
   player ??= new Audio();
   const audio = player;
-  const src = (ahead?.id === id && ahead.url) || `/voice/${id}`;
+  const src = (ahead?.id === id && ahead.url) || recordingOf(id);
   // Slower and Hear it again go on with the sound that is already there.
   const isSame = loaded === id && audio.readyState > 0 && !audio.error;
   if (!isSame) {
@@ -144,16 +149,20 @@ export function readAloud(
   { onWord, onEnd }: Playing,
 ): () => void {
   let stop: () => void;
-  const usePhone = () => {
-    if (hasPhoneVoice()) stop = speak(words, from, slow, { onWord, onEnd });
+  const speakInstead = () => {
+    // The ESV may not be read by a computer voice.
+    if (hasPhoneVoice() && verse.version !== "ESV")
+      stop = speak(words, from, slow, { onWord, onEnd });
     else onEnd(false);
   };
-  const isHere = ahead?.id === verse.id && ahead.url !== undefined;
-  if (verse.version !== "BSB" || (!navigator.onLine && !isHere)) {
+  const mine = ahead?.id === verse.id ? ahead : undefined;
+  const isHere = mine?.url !== undefined;
+  if (verse.version !== "BSB" || mine?.missing || (!navigator.onLine && !isHere)) {
     stop = () => undefined;
-    usePhone();
+    speakInstead();
   } else {
-    stop = playRecording(verse.id, words, from, slow, { onWord, onEnd, onFail: usePhone });
+    unlockPhoneVoice(); // In case the recording fails after the tap is over.
+    stop = playRecording(verse.id, words, from, slow, { onWord, onEnd, onFail: speakInstead });
   }
   return () => stop();
 }

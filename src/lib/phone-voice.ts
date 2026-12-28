@@ -5,6 +5,17 @@ export function hasPhoneVoice(): boolean {
   return "speechSynthesis" in window;
 }
 
+let unlocked = false;
+
+/** Phones only let this voice speak later if it first spoke inside a tap. This says nothing. */
+export function unlockPhoneVoice(): void {
+  if (unlocked || !hasPhoneVoice()) return;
+  unlocked = true;
+  const nothing = new SpeechSynthesisUtterance(" ");
+  nothing.volume = 0;
+  window.speechSynthesis.speak(nothing);
+}
+
 /** About how long a word takes, for phones that don't say which word they are on. */
 function pace(word: string, slow: boolean): number {
   return (170 + 42 * letterCount(word)) * (slow ? 1.4 : 1);

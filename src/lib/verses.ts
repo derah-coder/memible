@@ -1,5 +1,21 @@
 import type { Version } from "./bible";
 import { dayKey, shiftDays } from "./days";
+import type { Level } from "./schedule";
+
+/** How a verse went on one day. Only the latest day is kept. */
+export type Turns = {
+  day: string;
+  /** How many times it should be said right that day. */
+  of: number;
+  /** Times it was said, and how many of them were right. */
+  done: number;
+  right: number;
+  /** The help last used, and whether a word went wrong with it. */
+  level: Level;
+  slipped: boolean;
+  /** Its place among all the cards said that day. */
+  last: number;
+};
 
 export type Verse = {
   id: string;
@@ -18,6 +34,7 @@ export type Verse = {
   old?: boolean;
   /** The day it opened as the next verse of a bundle, so that day can offer it early. */
   offered?: string;
+  turns?: Turns;
 };
 
 export type Bundle = {
