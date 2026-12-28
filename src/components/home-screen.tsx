@@ -6,7 +6,7 @@ import { VersePreview } from "./verse-words";
 import { agoLabel } from "@/lib/days";
 import { bundleLine, isShortDayToday, levelFor, type Progress } from "@/lib/plan";
 import type { Level } from "@/lib/schedule";
-import { turnsLeft, turnsOn } from "@/lib/turns";
+import { leftLabel, turnsLeft, turnsOn } from "@/lib/turns";
 import type { Verse } from "@/lib/verses";
 
 const sayIt: Record<Level, string> = {
@@ -28,8 +28,12 @@ function saidLabel(times: number): string {
 /** When it was last said, or how often it is still to come today. */
 function whenSaid(verse: Verse, today: Date): string {
   if (!turnsOn(verse, today)) return agoLabel(verse.lastSaid, today);
-  const left = turnsLeft(verse, today);
-  return left === 1 ? "Once more today" : `${left} more today`;
+  return leftLabel(turnsLeft(verse, today));
+}
+
+/** Shrinks a long reference so it stays on one line beside the date on a small phone. */
+function backSize({ reference: { length } }: Verse): string {
+  return `clamp(12px, ${(85 / length).toFixed(1)}vw, 18px)`;
 }
 
 type Props = {
@@ -50,14 +54,14 @@ export function HomeScreen(props: Props) {
   const { nav, progress, front, others, today, level } = props;
   // Shrinks a long reference so it stays on one line at any phone width.
   const length = front.reference.length;
-  const referenceSize = `min(47px, ${(590 / length).toFixed(1)}px, ${(151 / length).toFixed(1)}vw)`;
+  const referenceSize = `min(47px, ${(590 / length).toFixed(1)}px, ${(146 / length).toFixed(1)}vw)`;
   const welcome = isShortDayToday(progress, today);
   const count = others.length + 1;
   // The next card sits right behind the front one, so the last one is at the top.
   const behind = others.slice(0, MOST_BEHIND).reverse();
   const more = others.length - behind.length;
   const isFull = behind.length === MOST_BEHIND;
-  const line = bundleLine(progress, front);
+  const line = bundleLine(progress, front, today);
   const isNew = front.said === 0 && !front.old;
   return (
     <div className={`home ${welcome ? "is-welcome" : ""} ${isFull ? "is-full" : ""}`}>
@@ -90,7 +94,9 @@ export function HomeScreen(props: Props) {
             onClick={() => props.onPick(verse)}
           >
             <span className="due-dot" aria-hidden="true" />
-            <span className="back-reference">{verse.reference}</span>
+            <span className="back-reference" style={{ fontSize: backSize(verse) }}>
+              {verse.reference}
+            </span>
             <WhenSaid verse={verse} today={today} />
           </button>
         ))}
@@ -137,6 +143,8 @@ export function HomeScreen(props: Props) {
 }
 
 function WhenSaid({ verse, today }: { verse: Verse; today: Date }) {
-  if (verse.lastSaid) return <span className="back-ago">{whenSaid(verse, today)}</span>;
+  // "Once more" is enough here: the screen already says these are today's.
+  const when = whenSaid(verse, today).replace(" today", "");
+  if (verse.lastSaid) return <span className="back-ago">{when}</span>;
   return <span className="new-pill">{verse.old ? "From before" : "New"}</span>;
 }

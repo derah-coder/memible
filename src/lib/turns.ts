@@ -32,6 +32,11 @@ export function turnsLeft(verse: Verse, today: Date): number {
   return turns.done >= turns.of + SPARE ? 0 : Math.max(0, turns.of - turns.right);
 }
 
+/** "Once more today", for a verse that is part way. */
+export function leftLabel(left: number): string {
+  return left === 1 ? "Once more today" : `${left} more today`;
+}
+
 /** One level less help. */
 function harder(level: Level): Level {
   return levels[levels.indexOf(level) + 1] ?? "Memory";
@@ -47,8 +52,9 @@ type Said = { missed: boolean; level: Level; suggested: Level };
 /** Counts one more time. `last` is its place among everything said today. */
 export function takeTurn(verse: Verse, said: Said, today: Date, last: number): Turns {
   const day = dayKey(today);
-  // Said ahead of time, once is enough.
-  const of = verse.due <= day || verse.lastSaid === "" ? goalFor(verse) : 0;
+  // Said ahead of time, once is enough. A new one that is started early is learned like any other.
+  const isNew = verse.lastSaid === "" && !verse.old;
+  const of = verse.due <= day || isNew ? goalFor(verse) : 0;
   const before = turnsOn(verse, today) ?? { day, of, done: 0, right: 0 };
   return {
     ...before,
@@ -92,16 +98,19 @@ export function inTurn(due: Verse[], verses: Verse[], today: Date): Verse[] {
 /** Cards for "Keep going": what slipped today, then the ones said least, then the next due. */
 export function moreCards(verses: Verse[], today: Date): string[] {
   const rank = (verse: Verse) => turnsOn(verse, today) ?? { slipped: false, done: 0 };
-  return verses
-    .filter((verse) => !isWaiting(verse))
-    .sort(
-      (a, b) =>
-        Number(rank(b).slipped) - Number(rank(a).slipped) ||
-        rank(a).done - rank(b).done ||
-        a.due.localeCompare(b.due),
-    )
-    .slice(0, ROUND)
-    .map(({ id }) => id);
+  return (
+    verses
+      // A new verse that hasn't been started keeps its own day.
+      .filter((verse) => !isWaiting(verse) && (verse.lastSaid !== "" || verse.old))
+      .sort(
+        (a, b) =>
+          Number(rank(b).slipped) - Number(rank(a).slipped) ||
+          rank(a).done - rank(b).done ||
+          a.due.localeCompare(b.due),
+      )
+      .slice(0, ROUND)
+      .map(({ id }) => id)
+  );
 }
 
 /** Cards said today beyond the ones that were asked for. */

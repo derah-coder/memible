@@ -45,7 +45,7 @@ describe("Bundles", () => {
     expect(added.count).toBe(3);
     let progress = added.progress;
     expect(cards(progress, 0)).toEqual(["PSA.100.1"]);
-    expect(bundleLine(progress, progress.verses[0]!)).toBe("Day 1 of 3, then verse 2 opens");
+    expect(bundleLine(progress, progress.verses[0]!, first)).toBe("Day 1 of 3, then verse 2 opens");
     progress = sayAll(progress, 0);
     expect(cards(progress, 0)).toEqual(["PSA.100.1"]); // Twice more today.
     progress = sayAll(progress, 1);
@@ -80,7 +80,7 @@ describe("Bundles", () => {
     expect(more.progress.queue).toEqual(["JHN.3.17", "PSA.100.2", "PSA.100.3"]);
     const alone = addVerses(added.progress, [single("JHN.3.16")], first).progress;
     expect(cards(alone, 0)).toEqual(["PSA.100.1", "JHN.3.16"]);
-    expect(bundleLine(alone, alone.verses[0]!)).toBe("Day 1 of 3, then verse 2 opens");
+    expect(bundleLine(alone, alone.verses[0]!, first)).toBe("Day 1 of 3, then verse 2 opens");
   });
   it("opens the next verse when the one being learned is removed", () => {
     const progress = removeVerse(added.progress, "PSA.100.1");

@@ -34,11 +34,13 @@ import type { Testing } from "@/lib/progress";
 import { levels, type Level } from "@/lib/schedule";
 import {
   cardsLeft,
-  cardsRight,
   finishCard,
+  isOver,
   outcomeOf,
   startMore,
   startSitting,
+  undoCard,
+  type After,
   type Sitting,
 } from "@/lib/sitting";
 import type { Verse } from "@/lib/verses";
@@ -118,6 +120,15 @@ export const Route = createFileRoute("/")({
 /** The card brought to the front today, and the help picked for it. */
 type Choice = { day: string; id: string; level?: Level };
 
+/** The card being said. */
+type Card = {
+  sitting: Sitting;
+  /** Their first verses, so there is no home to go back to yet. */
+  added: boolean;
+  /** How it went. The screen keeps showing `before`, so nothing moves under their thumb. */
+  done?: { before: Progress; after: After };
+};
+
 /** A card that isn't there any more: shows nothing for a moment, then goes home. */
 function Gone({ onGone }: { onGone: () => void }) {
   useEffect(() => {
@@ -141,7 +152,7 @@ function Index() {
         : undefined;
   const { progress, today, save } = useProgress(testing, search.days ?? 0);
   const [splash, setSplash] = useState(true);
-  const [sitting, setSitting] = useState<Sitting | null>(null);
+  const [card, setCard] = useState<Card | null>(null);
   /** Shows the card at once, inside the tap, while the address catches up. */
   const [opening, setOpening] = useState(false);
   const [choice, setChoice] = useState<Choice | null>(null);
@@ -171,6 +182,8 @@ function Index() {
   const view = opening ? "practice" : search.view;
   useEffect(() => {
     if (opening && search.view === "practice") setOpening(false);
+    // Only once the address has changed, so the finished card stays until the next screen.
+    if (!opening && search.view !== "practice" && search.view !== "joined") setCard(null);
   }, [opening, search.view]);
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -225,57 +238,58 @@ function Index() {
   const cards = todaysCards(progress, today);
   const chosen = choice?.day === dayKey(today) ? choice : undefined;
   const front = cards.find((verse) => verse.id === chosen?.id) ?? cards[0];
-  const card = view === "practice" ? (sitting?.id ?? search.card) : search.card;
-  const named = progress.verses.find((verse) => verse.id === card);
+  const named = progress.verses.find((verse) => verse.id === search.card);
   const choose = (id: string, level?: Level) =>
     setChoice({ day: dayKey(today), id, ...(level ? { level } : {}) });
 
   /* Saying cards */
 
   /** Has to run inside a tap: phones only turn the microphone on, or open the keyboard, then. */
-  const begin = (next: Sitting, replace = false, save?: () => void) => {
+  const begin = (next: Sitting, replace = false, added?: Progress) => {
     flushSync(() => {
       setNotice(null);
-      save?.();
-      setSitting(next);
+      if (added) keep(added);
+      setCard({ sitting: next, added: replace && (added !== undefined || card?.added === true) });
       setOpening(true);
     });
     const { id, level } = next;
     move({ view: "practice", card: id, ...(level ? { level } : {}) }, replace);
   };
-  const leave = () => {
-    setSitting(null);
-    back();
+  /** Back to where it was started from. The first verses go home, not back to adding. */
+  const leave = () => (card?.added ? swap({}) : back());
+  /** Saves how a card went as soon as it was said, so it counts even if they stop there. */
+  const finish = (sitting: Sitting, missed: boolean, level: Level) => {
+    const done = card?.done;
+    const before = done
+      ? undoCard(progress, done.before, done.after.progress, sitting.id)
+      : progress;
+    if (!before) return;
+    const after = finishCard(before, sitting, missed, level);
+    setCard({ sitting, added: card?.added === true, done: { before, after } });
+    setChoice(null);
+    keep(after.progress, notice ?? undefined);
+    // Asks the browser not to clear the verses when it is short of space.
+    void navigator.storage?.persist?.().catch(() => undefined);
   };
-  /** The sitting is over: back to where it was started from. */
-  const finishSitting = (after: Progress) => {
-    if (!backup.isReady || !shouldAsk(backup, after)) {
+  /** The next card, or back once the sitting is over. */
+  const goOn = () => {
+    const { joined, next } = card?.done?.after ?? {};
+    if (joined && view !== "joined") {
+      swap({ view: "joined", card: joined.id });
+      return;
+    }
+    if (next && !isOver(next, today)) {
+      begin(next, true);
+      return;
+    }
+    if (!backup.isReady || !shouldAsk(backup, progress)) {
       leave();
       return;
     }
     backup.change({ asked: true });
-    setSitting(null);
     swap({ view: "backup" });
   };
-  const finish = (now: Sitting, missed: boolean, level: Level) => {
-    const { progress: after, joined, next } = finishCard(progress, now, missed, level, today);
-    setChoice(null);
-    // Asks the browser not to clear the verses when it is short of space.
-    void navigator.storage?.persist?.().catch(() => undefined);
-    if (next && !joined) {
-      begin(next, true, () => keep(after));
-      return;
-    }
-    keep(after);
-    if (joined) {
-      setSitting(next ?? null);
-      swap({ view: "joined", card: joined.id });
-    } else finishSitting(after);
-  };
-  const keepGoing = () => {
-    const more = startMore(progress, today);
-    if (more) begin(more);
-  };
+  const more = startMore(progress, today);
 
   /* Adding and removing */
 
@@ -290,7 +304,8 @@ function Index() {
     setOld({ found: [], picks: [] });
     // Someone with no cards yet starts right away.
     if (isNew && added.firstId) {
-      begin(startSitting("today", added.firstId), true, () => keep(added.progress));
+      const first = startSitting("today", added.firstId, added.progress, today);
+      begin(first, true, added.progress);
       return;
     }
     const line =
@@ -336,8 +351,8 @@ function Index() {
           nav={nav}
           progress={progress}
           today={today}
-          onStart={(verse) => begin(startSitting("today", verse.id))}
-          onMore={keepGoing}
+          onStart={(verse) => begin(startSitting("today", verse.id, progress, today))}
+          onMore={more && (() => begin(more))}
           onLeave={(verse) => keep(leaveForTomorrow(progress, verse.id))}
         />
       );
@@ -355,7 +370,7 @@ function Index() {
         level={level}
         onLevel={(picked) => choose(front.id, picked)}
         onPick={(verse) => choose(verse.id)}
-        onStart={() => begin(startSitting("today", front.id, level))}
+        onStart={() => begin(startSitting("today", front.id, progress, today, level))}
         onBundle={(verse) => open({ view: "bundle", card: verse.id })}
       />
     );
@@ -364,27 +379,33 @@ function Index() {
   const screen = () => {
     switch (view) {
       case "practice": {
-        if (!named) return isNew ? home() : <Gone onGone={() => swap({})} />;
+        const shown = card?.done?.before ?? progress;
+        const id = card?.sitting.id ?? search.card;
+        const verse = shown.verses.find((one) => one.id === id);
+        if (!verse) return isNew ? home() : <Gone onGone={() => swap({})} />;
         // Opened again after a reload, it carries on with today's cards.
-        const now = sitting ?? startSitting("today", named.id, search.level);
-        const suggested = levelFor(progress, named, today);
+        let now = card?.sitting ?? startSitting("today", verse.id, shown, today, search.level);
+        // Left open all night, it counts for the new day.
+        if (!card?.done && isOver(now, today)) now = { ...now, day: today };
+        const suggested = levelFor(shown, verse, now.day);
         return (
           <PracticeScreen
-            key={`${named.id} ${now.turn}`}
-            verse={named}
-            today={today}
+            key={`${verse.id} ${now.turn}`}
+            verse={verse}
+            today={now.day}
             level={now.level ?? suggested}
             suggested={suggested}
             way={way === "say" && !canListen() ? "check" : way}
             listens={progress.listens === true}
-            starts={sitting !== null}
-            right={cardsRight(progress, now, today)}
-            left={cardsLeft(progress, now, today)}
-            outcome={(missed, level) => outcomeOf(progress, now, missed, level, today)}
+            starts={card !== null}
+            right={now.right}
+            left={cardsLeft(shown, now)}
+            outcome={(missed, level) => outcomeOf(shown, now, missed, level)}
             onListens={() => keep({ ...progress, listens: true })}
             onWay={setWay}
             onNotice={(line) => setNotice({ text: line })}
-            onNext={(missed, level) => finish(now, missed, level)}
+            onDone={(missed, level) => finish(now, missed, level)}
+            onNext={goOn}
             onClose={leave}
           />
         );
@@ -396,8 +417,8 @@ function Index() {
           <BundleDoneScreen
             verse={named}
             today={today}
-            last={!sitting}
-            onNext={() => (sitting ? begin(sitting, true) : finishSitting(progress))}
+            last={!card?.done?.after.next}
+            onNext={goOn}
           />
         );
 
@@ -442,7 +463,7 @@ function Index() {
             progress={progress}
             verse={named}
             today={today}
-            onSay={(verse) => begin(startSitting("one", verse.id))}
+            onSay={(verse) => begin(startSitting("one", verse.id, progress, today))}
             onClose={back}
           />
         );
@@ -460,7 +481,7 @@ function Index() {
                 onNotice={(line) => setNotice({ text: line })}
               />
             }
-            onSay={(verse) => begin(startSitting("one", verse.id))}
+            onSay={(verse) => begin(startSitting("one", verse.id, progress, today))}
             onRemove={remove}
             onClose={back}
           />

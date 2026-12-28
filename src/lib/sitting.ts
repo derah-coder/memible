@@ -1,4 +1,5 @@
 /** Which card comes next, and how far along a sitting is. */
+import { daysBetween } from "./days";
 import { finishVerse, levelFor, todaysCards, type Progress } from "./plan";
 import { BY_HEART, isWaiting, type Level } from "./schedule";
 import { moreCards, turnsLeft, turnsOn } from "./turns";
@@ -16,21 +17,39 @@ export type Sitting = {
   /** What is left of an extra round, and the ones already brought back in it. */
   rest: string[];
   again: string[];
-  /** Said right so far in an extra round. */
+  /** Said right so far. It never goes down, so the bar at the top never does either. */
   right: number;
+  /** The day it started. It stays that day past midnight. */
+  day: Date;
 };
 
-export function startSitting(kind: Sitting["kind"], id: string, level?: Level): Sitting {
-  return { kind, id, turn: 0, rest: [], again: [], right: 0, ...(level ? { level } : {}) };
+export function startSitting(
+  kind: Sitting["kind"],
+  id: string,
+  progress: Progress,
+  day: Date,
+  level?: Level,
+): Sitting {
+  const right = kind === "today" ? rightToday(progress, day) : 0;
+  return { kind, id, turn: 0, rest: [], again: [], right, day, ...(level ? { level } : {}) };
+}
+
+/** Before this hour a sitting from the evening before still belongs to that evening. */
+const MORNING = 3;
+
+/** Whether the day it started is over, as when the app was left open all night. */
+export function isOver(sitting: Sitting, today: Date, hour = new Date().getHours()): boolean {
+  const nights = daysBetween(today, sitting.day);
+  return nights > 1 || (nights === 1 && hour >= MORNING);
 }
 
 /** Another few cards, after today's are done. */
 export function startMore(progress: Progress, today: Date): Sitting | undefined {
   const [id, ...rest] = moreCards(progress.verses, today);
-  return id === undefined ? undefined : { ...startSitting("more", id), rest };
+  return id === undefined ? undefined : { ...startSitting("more", id, progress, today), rest };
 }
 
-type After = {
+export type After = {
   progress: Progress;
   joined?: Verse;
   /** The next card, or nothing when the sitting is over. */
@@ -43,19 +62,31 @@ export function finishCard(
   sitting: Sitting,
   missed: boolean,
   level: Level,
-  today: Date,
 ): After {
+  const today = sitting.day;
   const finished = finishVerse(progress, sitting.id, missed, today, level);
-  const next = nextCard(finished.progress, sitting, missed, today);
+  const next = nextCard(finished.progress, sitting, missed);
   return { ...finished, ...(next ? { next } : {}) };
 }
 
-function nextCard(progress: Progress, now: Sitting, missed: boolean, today: Date) {
-  const { level: _level, ...sitting } = now;
+/**
+ * How things were before a card, for changing the answer. Something else may have been saved
+ * since, such as verses from another phone, and that stays.
+ */
+export function undoCard(now: Progress, before: Progress, after: Progress, id: string) {
+  if (now === after) return before;
+  const was = before.verses.find((verse) => verse.id === id);
+  if (!was || !now.verses.some((verse) => verse.id === id)) return undefined;
+  return { ...now, verses: now.verses.map((verse) => (verse.id === id ? was : verse)) };
+}
+
+function nextCard(progress: Progress, now: Sitting, missed: boolean): Sitting | undefined {
+  const { level: _level, ...before } = now;
+  const sitting = { ...before, right: before.right + (missed ? 0 : 1) };
   const turn = sitting.turn + 1;
   if (sitting.kind === "one") return undefined;
   if (sitting.kind === "today") {
-    const id = todaysCards(progress, today)[0]?.id;
+    const id = todaysCards(progress, sitting.day)[0]?.id;
     return id === undefined ? undefined : { ...sitting, id, turn };
   }
   const { id } = sitting;
@@ -71,13 +102,14 @@ function nextCard(progress: Progress, now: Sitting, missed: boolean, today: Date
     turn,
     rest,
     again: returns ? [...sitting.again, id] : sitting.again,
-    right: sitting.right + (missed ? 0 : 1),
   };
 }
 
 export type Outcome = {
   /** It returns before this sitting is over. */
   again: boolean;
+  /** How many more times it is to be said today, whatever the sitting. */
+  today: number;
   /** It is the very next card, with this much help. */
   now: Level | undefined;
   /** The day it comes back. */
@@ -93,9 +125,9 @@ export function outcomeOf(
   sitting: Sitting,
   missed: boolean,
   level: Level,
-  today: Date,
 ): Outcome {
-  const after = finishCard(progress, sitting, missed, level, today);
+  const today = sitting.day;
+  const after = finishCard(progress, sitting, missed, level);
   const { next } = after;
   const verse = after.progress.verses.find(({ id }) => id === sitting.id);
   const again =
@@ -106,15 +138,17 @@ export function outcomeOf(
       : [next.id, ...next.rest].includes(verse.id));
   return {
     again,
+    today: verse ? turnsLeft(verse, today) : 0,
     now: again && next.id === verse.id ? levelFor(after.progress, verse, today) : undefined,
     due: (verse ?? after.joined)?.due ?? "",
     byHeart: verse !== undefined && verse.step >= BY_HEART,
-    left: next ? cardsLeft(after.progress, next, today) : 0,
+    left: next ? cardsLeft(after.progress, next) : 0,
   };
 }
 
 /** Cards still to say, with the one on screen. */
-export function cardsLeft(progress: Progress, sitting: Sitting, today: Date): number {
+export function cardsLeft(progress: Progress, sitting: Sitting): number {
+  const today = sitting.day;
   if (sitting.kind === "one") return 1;
   if (sitting.kind === "more") return sitting.rest.length + 1;
   return progress.verses.reduce((sum, verse) => {
@@ -125,10 +159,8 @@ export function cardsLeft(progress: Progress, sitting: Sitting, today: Date): nu
   }, 0);
 }
 
-/** Cards said right so far. */
-export function cardsRight(progress: Progress, sitting: Sitting, today: Date): number {
-  if (sitting.kind === "one") return 0;
-  if (sitting.kind === "more") return sitting.right;
+/** Cards said right earlier today, for picking up where it was left. */
+function rightToday(progress: Progress, today: Date): number {
   return progress.verses.reduce((sum, verse) => {
     const turns = turnsOn(verse, today);
     return sum + (turns ? Math.min(turns.right, turns.of) : 0);

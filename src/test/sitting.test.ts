@@ -3,11 +3,12 @@ import { dayKey, parseDay, shiftDays } from "../lib/days";
 import { levelFor, newProgress, todaysCards, type Progress } from "../lib/plan";
 import {
   cardsLeft,
-  cardsRight,
   finishCard,
+  isOver,
   outcomeOf,
   startMore,
-  startSitting,
+  startSitting as startOn,
+  undoCard,
   type Sitting,
 } from "../lib/sitting";
 import { extraTurns } from "../lib/turns";
@@ -25,6 +26,8 @@ const verse = (id: string, more: Partial<Verse> = {}): Verse => ({
   due: dayKey(today),
   ...more,
 });
+const startSitting = (kind: Sitting["kind"], id: string, from = known) =>
+  startOn(kind, id, from, today);
 const isNew = { said: 0, step: -1, lastSaid: "" };
 
 /** Says every card until the sitting ends. A miss is "B1": verse B, the first time. */
@@ -40,7 +43,7 @@ function sit(from: Progress, start: Sitting | undefined, misses: string[] = []) 
     const time = (times[now.id] = (times[now.id] ?? 0) + 1);
     const missed = misses.includes(`${now.id}${time}`) || misses.includes(now.id);
     cards.push(`${now.id} ${level}`);
-    ({ progress, next: sitting } = finishCard(progress, now, missed, level, today));
+    ({ progress, next: sitting } = finishCard(progress, now, missed, level));
   }
   return { progress, cards, order: cards.map((card) => card.split(" ")[0]).join("") };
 }
@@ -91,7 +94,7 @@ describe("One sitting", () => {
 
   it("picks up where it was left, and starts afresh the next day", () => {
     const start = startSitting("today", "A");
-    const once = finishCard(known, start, false, "Memory", today).progress;
+    const once = finishCard(known, start, false, "Memory").progress;
     expect(todaysCards(once, today).map(({ id }) => id)).toEqual(["B", "C", "D", "E", "A"]);
     const tomorrow = shiftDays(today, 1);
     expect(todaysCards(once, tomorrow).map(({ id }) => id)).toEqual(["B", "C", "D", "E"]);
@@ -100,33 +103,87 @@ describe("One sitting", () => {
   it("counts down to the end, and only right answers move it on", () => {
     let progress = known;
     let sitting: Sitting | undefined = startSitting("today", "A");
-    expect([cardsRight(progress, sitting, today), cardsLeft(progress, sitting, today)]).toEqual([
-      0, 10,
-    ]);
-    ({ progress, next: sitting } = finishCard(progress, sitting, true, "Memory", today));
-    expect([cardsRight(progress, sitting!, today), cardsLeft(progress, sitting!, today)]).toEqual([
-      0, 10,
-    ]);
-    ({ progress, next: sitting } = finishCard(progress, sitting!, false, "Memory", today));
-    expect([cardsRight(progress, sitting!, today), cardsLeft(progress, sitting!, today)]).toEqual([
-      1, 9,
-    ]);
+    expect([sitting.right, cardsLeft(progress, sitting)]).toEqual([0, 10]);
+    ({ progress, next: sitting } = finishCard(progress, sitting, true, "Memory"));
+    expect([sitting!.right, cardsLeft(progress, sitting!)]).toEqual([0, 10]);
+    ({ progress, next: sitting } = finishCard(progress, sitting!, false, "Memory"));
+    expect([sitting!.right, cardsLeft(progress, sitting!)]).toEqual([1, 9]);
   });
 
   it("says what happens next without saving it", () => {
     const one = newProgress([verse("N", isNew)]);
     const start = startSitting("today", "N");
-    expect(outcomeOf(one, start, false, "Read", today)).toMatchObject({
+    expect(outcomeOf(one, start, false, "Read")).toMatchObject({
       again: true,
       now: "Gaps",
       left: 2,
     });
-    expect(outcomeOf(known, startSitting("today", "A"), false, "Memory", today)).toMatchObject({
+    expect(outcomeOf(known, startSitting("today", "A"), false, "Memory")).toMatchObject({
       again: true,
       now: undefined,
       left: 9,
     });
     expect(one.verses[0]!.said).toBe(0);
+  });
+});
+
+describe("Stopping, changing an answer and midnight", () => {
+  const start = startSitting("today", "A");
+  const { progress: after } = finishCard(known, start, false, "Memory");
+
+  it("can change the answer, and keeps what another phone saved meanwhile", () => {
+    expect(undoCard(after, known, after, "A")).toBe(known);
+    const merged = { ...after, verses: [...after.verses, verse("Z")] };
+    const undone = undoCard(merged, known, after, "A")!;
+    expect(undone.verses.map(({ id }) => id).join("")).toBe("ABCDEZ");
+    expect(undone.verses[0]!.said).toBe(5);
+    const { progress } = finishCard(undone, start, true, "Memory");
+    expect(progress.verses[0]!.due).toBe(
+      finishCard(known, start, true, "Memory").progress.verses[0]!.due,
+    );
+    expect(undoCard({ ...after, verses: [] }, known, after, "A")).toBeUndefined();
+  });
+
+  it("stays the same day past midnight, until the morning", () => {
+    const next = shiftDays(today, 1);
+    expect(isOver(start, today, 23)).toBe(false);
+    expect(isOver(start, next, 0)).toBe(false);
+    expect(isOver(start, next, 8)).toBe(true);
+    expect(isOver(start, shiftDays(today, 2), 1)).toBe(true);
+    const { progress } = sit(known, start);
+    expect(progress.verses.every(({ said }) => said === 6)).toBe(true);
+  });
+
+  it("says how many times are left after only this one", () => {
+    const one = outcomeOf(known, startSitting("one", "A"), false, "Memory");
+    expect(one).toMatchObject({ again: false, today: 1, left: 0 });
+    const later = newProgress([verse("L", { due: dayKey(shiftDays(today, 9)) })]);
+    expect(outcomeOf(later, startSitting("one", "L", later), false, "Memory").today).toBe(0);
+  });
+
+  it("never moves the bar back when verses join into one card", () => {
+    const ids = ["PSA.117.1", "PSA.117.2"];
+    const joining = {
+      ...newProgress([
+        ...ids.map((id) => verse(id, { said: 2, step: 0, lastSaid: dayKey(shiftDays(today, -1)) })),
+        verse("A"),
+      ]),
+      bundles: [{ id: "b", name: "Psalm 117", mixed: false, verseIds: ids }],
+    };
+    let progress: Progress = joining;
+    let sitting: Sitting | undefined = startSitting("today", ids[0]!, joining);
+    let last = 0;
+    let joins = 0;
+    while (sitting) {
+      const share: number = sitting.right / (sitting.right + cardsLeft(progress, sitting));
+      expect(share).toBeGreaterThanOrEqual(last);
+      last = share;
+      const done = finishCard(progress, sitting, false, "Gaps");
+      if (done.joined) joins++;
+      ({ progress, next: sitting } = done);
+    }
+    expect(joins).toBe(1);
+    expect(last).toBeGreaterThan(0.6);
   });
 });
 
@@ -154,5 +211,21 @@ describe("Keep going", () => {
     const later = verse("Z", { due: dayKey(shiftDays(today, 40)) });
     const more = startMore({ ...done, verses: [...done.verses, later] }, today);
     expect(more?.id).toBe("Z");
+  });
+
+  it("leaves a verse that hasn't been started for its own day", () => {
+    const left = verse("N", { ...isNew, due: dayKey(shiftDays(today, 1)) });
+    expect(startMore(newProgress([left]), today)).toBeUndefined();
+    const more = startMore({ ...done, verses: [...done.verses, left] }, today)!;
+    expect([more.id, ...more.rest]).not.toContain("N");
+  });
+
+  it("can open old verses early, and doesn't leave them owed", () => {
+    const old = ["O1", "O2", "O3"].map((id, i) =>
+      verse(id, { ...isNew, old: true, due: dayKey(shiftDays(today, i + 1)) }),
+    );
+    const { progress, cards } = sit(newProgress(old), startMore(newProgress(old), today));
+    expect(cards).toHaveLength(3);
+    expect(todaysCards(progress, today)).toEqual([]);
   });
 });

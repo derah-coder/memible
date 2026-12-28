@@ -61,8 +61,10 @@
 }
 .back-reference {
   flex: 1;
+  white-space: nowrap;
 }
 .back-ago {
+  white-space: nowrap;
   color: var(--grey);
   font-size: 15px;
   font-weight: 700;
@@ -189,6 +191,18 @@
   }
   .only-short {
     display: revert;
+  }
+}
+
+/* The narrowest phones */
+@media (max-width: 340px) {
+  .back-card {
+    gap: 9px;
+    padding-inline: 16px;
+  }
+  .back-ago,
+  .card-history {
+    font-size: 13px;
   }
 }
 

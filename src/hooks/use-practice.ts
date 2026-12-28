@@ -48,7 +48,14 @@ export function usePractice(options: Options) {
     stopReading.current?.();
     stopReading.current = undefined;
   }, []);
-  useEffect(() => quiet, [quiet]);
+  const opened = useRef(false);
+  useEffect(
+    () => () => {
+      quiet();
+      opened.current = false; // While developing, React closes and opens every screen once.
+    },
+    [quiet],
+  );
 
   const { verse } = options;
   const isReading = state.level === "Read";
@@ -117,7 +124,6 @@ export function usePractice(options: Options) {
     else listen();
   };
   // Runs inside the tap that opened the card: some phones only allow the microphone then.
-  const opened = useRef(false);
   useLayoutEffect(() => {
     if (opened.current) return;
     opened.current = true;

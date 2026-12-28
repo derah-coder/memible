@@ -1,5 +1,5 @@
 import { Check, Eye, Mic, MicOff, X } from "lucide-react";
-import { useState, type CSSProperties } from "react";
+import { useEffect, type CSSProperties } from "react";
 import { LevelPicker } from "./level-picker";
 import { HalfSun, type RayTone } from "./memible-art";
 import { panelHeight, PracticePanel, type Result } from "./practice-panel";
@@ -11,6 +11,7 @@ import { backLabel } from "@/lib/days";
 import { covered, isMissed, lineFor, type Practice, type Way } from "@/lib/practice";
 import type { Level } from "@/lib/schedule";
 import type { Outcome } from "@/lib/sitting";
+import { leftLabel } from "@/lib/turns";
 import type { Verse } from "@/lib/verses";
 
 const MOST_EDGES = 4;
@@ -39,7 +40,9 @@ type Props = {
   onListens: () => void;
   onWay: (way: Way) => void;
   onNotice: (text: string) => void;
-  onNext: (missed: boolean, level: Level) => void;
+  /** The verse was said, or they changed their answer about how it went. Saved right away. */
+  onDone: (missed: boolean, level: Level) => void;
+  onNext: () => void;
   onClose: () => void;
 };
 
@@ -51,23 +54,33 @@ export function PracticeScreen(props: Props) {
   useVisibleHeight(phase === "typing");
 
   const missed = isMissed(state);
-  // Kept once they move on, so nothing changes under the button they just pressed.
-  const [kept, setKept] = useState<Result>();
+  const { onDone } = props;
+  const isDone = phase === "done";
+  useEffect(() => {
+    if (isDone) onDone(missed, state.level);
+    // Only when the answer changes, not whenever something else is saved.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isDone, missed, state.level]);
+
   const good = props.outcome(false, state.level);
   const sooner = props.outcome(true, state.level);
   const mine = missed ? sooner : good;
-  const result: Result = kept ?? {
-    back: mine.now ? AGAIN[mine.now] : mine.again ? "Again in a bit" : backLabel(mine.due, today),
-    byHeart: mine.byHeart && !mine.again,
+  let back = backLabel(mine.due, today);
+  if (mine.now) back = AGAIN[mine.now];
+  else if (mine.again) back = "Again in a bit";
+  else if (mine.left === 0 && mine.today > 0) back = leftLabel(mine.today);
+  const result: Result = {
+    back,
+    byHeart: isByHeart(mine),
     // Nothing to correct when both answers lead to the same place, or when it was only read.
     canFlip:
-      (good.due !== sooner.due || good.left !== sooner.left) &&
+      (good.due !== sooner.due || good.today !== sooner.today || good.left !== sooner.left) &&
       !state.fixed &&
       (missed || state.level !== "Read"),
     button: mine.now ? "Keep going" : mine.left > 0 ? "Next card" : "Finish",
   };
   const tallest = Math.max(
-    panelHeight({ ...state, phase: "done" }, { ...result, byHeart: good.byHeart && !good.again }),
+    panelHeight({ ...state, phase: "done" }, { ...result, byHeart: isByHeart(good) }),
     panelHeight({ ...state, phase: "slip" }, result),
     // The first time, it asks before it listens.
     props.listens ? 0 : panelHeight({ ...state, phase: "asking" }, result),
@@ -140,13 +153,17 @@ export function PracticeScreen(props: Props) {
           result={result}
           onNext={() => {
             practice.quiet();
-            setKept(result);
-            props.onNext(missed, state.level);
+            props.onNext();
           }}
         />
       </div>
     </div>
   );
+}
+
+/** Said only once it is really over for the day. */
+function isByHeart(outcome: Outcome): boolean {
+  return outcome.byHeart && !outcome.again && outcome.today === 0;
 }
 
 function lookOf(state: Practice, i: number): WordLook {

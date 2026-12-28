@@ -7,6 +7,7 @@ import { backLabel, capitalize, dateLabel, dayKey } from "@/lib/days";
 import { readyBundles } from "@/lib/picks";
 import {
   bundleOf,
+  learningDay,
   levelFor,
   nameIn,
   offeredVerse,
@@ -15,6 +16,7 @@ import {
   type Progress,
 } from "@/lib/plan";
 import { isLearning, isWaiting, LEARNED } from "@/lib/schedule";
+import { leftLabel, turnsLeft, turnsOn } from "@/lib/turns";
 import type { Bundle, Verse } from "@/lib/verses";
 import { hiddenWords, openingLetters, splitWord, wordsOf } from "@/lib/words";
 
@@ -93,10 +95,13 @@ export function BundleProgress(props: {
   const later = verses.filter((verse) => verse !== now && !learned.includes(verse));
   const next = now && opensAfter(progress, now.id);
   // One that opened today can be started today, or left for tomorrow.
+  const left = now ? turnsLeft(now, today) : 0;
+  const started = now && turnsOn(now, today) !== undefined;
   const ready =
     now &&
     !isWaiting(now) &&
-    (now.due <= dayKey(today) || now.id === offeredVerse(progress, today)?.id);
+    (left > 0 || now.due <= dayKey(today) || now.id === offeredVerse(progress, today)?.id);
+  const then = started ? ` ${leftLabel(left)}.` : next ? ` Then ${next} opens.` : "";
   return (
     <div className="bundle-screen">
       <ScreenTop
@@ -129,7 +134,7 @@ export function BundleProgress(props: {
               isWaiting(now)
                 ? "Opens once your other new verse is learned."
                 : ready
-                  ? `Day ${now.said + 1} of ${LEARNED}.${next ? ` Then ${next} opens.` : ""}`
+                  ? `Day ${learningDay(now, today)} of ${LEARNED}.${then}`
                   : now.said === 0
                     ? `Starts ${dateLabel(now.due, today)}.`
                     : `Day ${now.said} of ${LEARNED} is done. ${backLabel(now.due, today)}.`

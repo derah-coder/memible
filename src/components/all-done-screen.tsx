@@ -22,7 +22,8 @@ type Props = {
   nav: ReactNode;
   progress: Progress;
   today: Date;
-  onMore: () => void;
+  /** Nothing when there is no verse to say yet. */
+  onMore: (() => void) | undefined;
   onStart: (verse: Verse) => void;
   onLeave: (verse: Verse) => void;
 };
@@ -62,9 +63,11 @@ export function AllDoneScreen({ nav, progress, today, onMore, onStart, onLeave }
       ) : (
         <>
           {next && <p className="see-you">See you {dateLabel(next.due, today)}</p>}
-          <button type="button" className="gold-button" onClick={onMore}>
-            Keep going
-          </button>
+          {onMore && (
+            <button type="button" className="gold-button" onClick={onMore}>
+              Keep going
+            </button>
+          )}
           {count.words > 0 && <p className="words-line">{wordsLine(count)}</p>}
           <ComingBack verses={progress.verses} today={today} show={4} />
         </>

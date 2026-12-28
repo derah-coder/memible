@@ -107,7 +107,7 @@ export function addVerses(
     const before = progress.removed.find(
       (gone) => gone.id === verse.id && gone.version === verse.version,
     );
-    if (before && before.said > 0) return { ...before, due: todayKey };
+    if (before && before.said > 0) return dueToday(before, todayKey);
     const blank = { ...verse, said: 0, step: -1, lastSaid: "" };
     if (old) return { ...blank, old: true, due: dayKey(shiftDays(today, i)) };
     if (i === 0) return { ...blank, due: todayKey };
@@ -130,11 +130,7 @@ export function addVerses(
     firstId: whole[0]?.id ?? fresh[0]?.id,
     progress: {
       ...progress,
-      verses: [
-        ...progress.verses,
-        ...whole.map((verse) => ({ ...verse, due: todayKey })),
-        ...added,
-      ],
+      verses: [...progress.verses, ...whole.map((verse) => dueToday(verse, todayKey)), ...added],
       queue: [...waiting, ...progress.queue],
       bundles:
         isBundle && fresh.length > 0
@@ -147,6 +143,11 @@ export function addVerses(
       removed: progress.removed.filter((gone) => !ids.includes(gone.id) && !whole.includes(gone)),
     },
   };
+}
+
+/** One that comes back after being removed is due today, unless it was already said today. */
+function dueToday(verse: Verse, todayKey: string): Verse {
+  return verse.lastSaid === todayKey ? verse : { ...verse, due: todayKey };
 }
 
 function withoutVerses(bundles: Bundle[], ids: string[]): Bundle[] {
@@ -366,11 +367,16 @@ export function opensAfter(progress: Progress, id: string): string | undefined {
     : nameIn({ mixed: true }, next);
 }
 
+/** Which day of learning today is. Saying it again on the same day doesn't start the next one. */
+export function learningDay(verse: Verse, today: Date): number {
+  return verse.lastSaid === dayKey(today) ? verse.said : verse.said + 1;
+}
+
 /** "Day 2 of 3, then verse 4 opens", for the card on home. */
-export function bundleLine(progress: Progress, verse: Verse): string | undefined {
+export function bundleLine(progress: Progress, verse: Verse, today: Date): string | undefined {
   if (!isLearning(verse) || !bundleOf(progress, verse.id)) return undefined;
   const next = opensAfter(progress, verse.id);
-  return `Day ${verse.said + 1} of ${LEARNED}${next ? `, then ${next} opens` : ""}`;
+  return `Day ${learningDay(verse, today)} of ${LEARNED}${next ? `, then ${next} opens` : ""}`;
 }
 
 /* A new day */
