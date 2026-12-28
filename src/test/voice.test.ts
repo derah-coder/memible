@@ -71,6 +71,23 @@ describe("Where the recordings are", () => {
     ask.mockResolvedValue(new Response("", { status: 503 }));
     expect((await serveClip("PSA.23.1", null)).status).toBe(502);
   });
+  it("says who is asking, and tries the second place when the first says no", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const asked: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      async (url: string, { headers }: { headers: Record<string, string> }) => {
+        asked.push(url);
+        if (!headers["user-agent"]) return new Response("", { status: 403 });
+        const isFirst = url.includes("helloao");
+        return new Response(isFirst ? "" : frame(false), { status: isFirst ? 403 : 206 });
+      },
+    );
+    expect((await serveClip("1CO.13.4", null)).status).toBe(200);
+    expect(asked[1]).toBe("https://openbible.com/audio/hays/BSB_46_1Co_013_H.mp3");
+    expect((await serveClip("TIT.3.5", null)).status).toBe(200);
+    expect(asked[3]).toBe("https://openbible.com/audio/hays/BSB_56_Tts_003_H.mp3");
+  });
 });
 
 describe("Following the reader", () => {

@@ -3,6 +3,7 @@
  * chapter and free for anyone to use. src/data/hays says where in the file each verse is.
  */
 import { books } from "./books";
+import { capitalize } from "./days";
 import { asWholeMp3 } from "./mp3";
 
 /** For every chapter, two numbers a verse: where it starts, and how many bytes. 0 is unknown. */
@@ -13,6 +14,19 @@ const places = import.meta.glob<{ default: Places }>("../data/hays/*.json");
 const MOST_BYTES = 3_000_000;
 
 const CLIP = /^([1-3]?[A-Z]{2,3})\.(\d{1,3})\.(\d{1,3})(?:-(\d{1,3}))?$/;
+
+/** The same file from two places, in case one isn't answering. */
+function recordingsOf(code: string, chapter: number): string[] {
+  const at = books.findIndex((book) => book.code === code) + 1;
+  // "1CO" is "1Co" there, and Titus has a name of its own.
+  const short =
+    code === "TIT" ? "Tts" : code.replace(/[A-Z]+/, (name) => capitalize(name.toLowerCase()));
+  const place = `${String(at).padStart(2, "0")}_${short}_${String(chapter).padStart(3, "0")}`;
+  return [
+    `https://audio.bible.helloao.org/api/BSB/${code}/${chapter}/audio/hays.mp3`,
+    `https://openbible.com/audio/hays/BSB_${place}_H.mp3`,
+  ];
+}
 
 /** The first and last byte of a verse or passage, or nothing if there is no such verse. */
 export async function findClip(id: string) {
@@ -29,7 +43,7 @@ export async function findClip(id: string) {
   if (!first.size || !last.size || last.start < first.start) return undefined;
   if (last.start + last.size - first.start > MOST_BYTES) return undefined;
   return {
-    url: `https://audio.bible.helloao.org/api/BSB/${code}/${Number(chapter)}/audio/hays.mp3`,
+    urls: recordingsOf(code, Number(chapter)),
     start: first.start,
     end: last.start + last.size - 1,
   };
@@ -58,19 +72,26 @@ function inParts(file: Uint8Array<ArrayBuffer>, range: string | null): Response 
   return new Response(file.slice(start, end + 1), { status: 206, headers });
 }
 
+async function fetchPart(url: string, start: number, end: number) {
+  const answer = await fetch(url, {
+    // Cloudflare sends no name of its own, and the recordings refuse anyone without one.
+    headers: { range: `bytes=${start}-${end}`, "user-agent": "audio-fetch/1.0" },
+    // Both together stay under the 7 seconds the app waits (PATIENCE in voice.ts).
+    signal: AbortSignal.timeout(3000),
+  });
+  if (answer.status !== 206) throw new Error(`${new URL(url).host} answered ${answer.status}`);
+  return new Uint8Array(await answer.arrayBuffer());
+}
+
 export async function serveClip(id: string, range: string | null): Promise<Response> {
   const clip = await findClip(id);
   if (!clip) return new Response("No such verse", { status: 404 });
-  const { url, start, end } = clip;
-  try {
-    const answer = await fetch(url, {
-      headers: { range: `bytes=${start}-${end}` },
-      signal: AbortSignal.timeout(10_000),
-    });
-    if (answer.status !== 206) throw new Error(`The recording answered ${answer.status}`);
-    return inParts(asWholeMp3(new Uint8Array(await answer.arrayBuffer())), range);
-  } catch (error) {
-    console.error(error);
-    return new Response("The recording isn't answering", { status: 502 });
+  for (const url of clip.urls) {
+    try {
+      return inParts(asWholeMp3(await fetchPart(url, clip.start, clip.end)), range);
+    } catch (error) {
+      console.error(error);
+    }
   }
+  return new Response("The recording isn't answering", { status: 502 });
 }
