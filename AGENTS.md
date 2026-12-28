@@ -28,3 +28,8 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Memible architecture
+- Use TanStack Start for the phone-first web app, with a centered phone-width desktop presentation.
+- Keep exact Bible text in src/lib/verses.ts, review rules in src/lib/schedule.ts, and palette in src/colors.css so they can evolve independently.
+- Access device persistence only through src/lib/progress.ts; no backend or microphone until explicitly requested.
