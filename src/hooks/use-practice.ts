@@ -3,7 +3,8 @@ import { flushSync } from "react-dom";
 import { canListen, Listener } from "@/lib/listener";
 import { follow, practise, startPractice, type Way } from "@/lib/practice";
 import type { Level } from "@/lib/schedule";
-import { readAloud } from "@/lib/voice";
+import type { Verse } from "@/lib/verses";
+import { getReady, readAloud } from "@/lib/voice";
 
 /** Quiet time after the last word before the verse counts as finished. */
 const SETTLE = 900;
@@ -13,7 +14,7 @@ const SETTLE_ELSE = 2500;
 const LONGEST = 60_000;
 
 type Options = {
-  text: string;
+  verse: Pick<Verse, "id" | "version" | "text">;
   level: Level;
   suggested: Level;
   way: Way;
@@ -24,10 +25,10 @@ type Options = {
   onNotice: (text: string) => void;
 };
 
-/** Connects the steps in lib/practice.ts to the microphone and the phone's voice. */
+/** Connects the steps in lib/practice.ts to the microphone and the reading voice. */
 export function usePractice(options: Options) {
   const [state, dispatch] = useReducer(practise, options, (first) =>
-    startPractice(first.text, first.level, first.suggested, first.way),
+    startPractice(first.verse.text, first.level, first.suggested, first.way),
   );
   const latest = useRef({ state, options });
   useEffect(() => {
@@ -45,6 +46,12 @@ export function usePractice(options: Options) {
     stopReading.current = undefined;
   }, []);
   useEffect(() => quiet, [quiet]);
+
+  const { verse } = options;
+  const isReading = state.level === "Read";
+  useEffect(() => {
+    if (isReading) getReady(verse);
+  }, [isReading, verse]);
 
   // Listens only while the verse is on screen and being said.
   const { phase, said } = state;
@@ -102,7 +109,7 @@ export function usePractice(options: Options) {
   const read = (from: number, slow: boolean) => {
     quiet();
     dispatch({ type: "play", from, slow });
-    stopReading.current = readAloud(state.words, from, slow, {
+    stopReading.current = readAloud(verse, state.words, from, slow, {
       onWord: (count) => dispatch({ type: "played", count }),
       onEnd: (heard) => {
         afterReading(heard);

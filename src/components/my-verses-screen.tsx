@@ -1,23 +1,26 @@
 import { Minus } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { SmallSun, Speaker } from "./icons";
 import { ScreenTop, Sheet } from "./ui-kit";
 import { backLabel, capitalize, dateLabel, dayKey, monthLabel } from "@/lib/days";
 import { bundleOf, nameIn, type Progress } from "@/lib/plan";
 import { isByHeart, isWaiting } from "@/lib/schedule";
 import type { Verse } from "@/lib/verses";
-import { canRead, readAloud } from "@/lib/voice";
+import { getReady, readAloud } from "@/lib/voice";
 import { wordsOf } from "@/lib/words";
 
 type Props = {
   progress: Progress;
   today: Date;
+  /** The backup button. */
+  corner: ReactNode;
   onSay: (verse: Verse) => void;
   onRemove: (verse: Verse) => void;
   onClose: () => void;
 };
 
-export function MyVersesScreen({ progress, today, onSay, onRemove, onClose }: Props) {
+export function MyVersesScreen(props: Props) {
+  const { progress, today, onSay, onRemove, onClose } = props;
   const [removing, setRemoving] = useState(false);
   const [openId, setOpenId] = useState<string | undefined>();
   const { verses, queue } = progress;
@@ -63,6 +66,7 @@ export function MyVersesScreen({ progress, today, onSay, onRemove, onClose }: Pr
         title="My verses"
         closeLabel="Back to today’s cards"
         onClose={onClose}
+        corner={props.corner}
         action={
           verses.length > 0 && (
             <button
@@ -164,7 +168,10 @@ function VerseSheet(props: {
   const { verse, line } = props;
   const [playing, setPlaying] = useState(false);
   const stop = useRef<(() => void) | undefined>(undefined);
-  useEffect(() => () => stop.current?.(), []);
+  useEffect(() => {
+    getReady(verse);
+    return () => stop.current?.();
+  }, [verse]);
   const hear = () => {
     if (playing) {
       stop.current?.();
@@ -172,7 +179,7 @@ function VerseSheet(props: {
       return;
     }
     setPlaying(true);
-    stop.current = readAloud(wordsOf(verse.text), 0, false, {
+    stop.current = readAloud(verse, wordsOf(verse.text), 0, false, {
       onWord: () => undefined,
       onEnd: () => setPlaying(false),
     });
@@ -185,14 +192,12 @@ function VerseSheet(props: {
       </h2>
       <p className="sheet-line">{line}</p>
       <p className={`sheet-verse ${verse.text.length > 130 ? "is-long" : ""}`}>{verse.text}</p>
-      {canRead() && (
-        <button type="button" className="hear-pill" aria-pressed={playing} onClick={hear}>
-          <span>
-            <Speaker size={19} />
-            {playing ? "Stop" : "Hear it"}
-          </span>
-        </button>
-      )}
+      <button type="button" className="hear-pill" aria-pressed={playing} onClick={hear}>
+        <span>
+          <Speaker size={19} />
+          {playing ? "Stop" : "Hear it"}
+        </span>
+      </button>
       <button type="button" className="gold-button" onClick={props.onSay}>
         Say it now
       </button>

@@ -7,6 +7,7 @@
 @import "./styles/add.css";
 @import "./styles/my-verses.css";
 @import "./styles/welcome.css";
+@import "./styles/backup.css";
 @theme inline {
   --font-sans: "Nunito", sans-serif;
   --color-background: var(--paper);
@@ -422,4 +423,9 @@ button:focus-visible {
     animation: none !important;
     transition: none !important;
   }
+}
+
+/* Lovable's hosting adds an "Edit with Lovable" badge, which covers the buttons on a phone. */
+#lovable-badge {
+  display: none !important;
 }

@@ -10,12 +10,14 @@ This project was built with [Lovable](https://lovable.dev).
 
 - **Brings verses back.** Each verse returns after 1 day, 3 days, 1 week, 3 weeks, 2 months, 6 months, then once a year. Miss a word and it comes back sooner.
 - **Listens.** Say the verse and Memible checks each word, then lets you fix just the part you missed. You can also type it, hear it, or check yourself.
+- **Reads to you.** Barry Hays reads any verse aloud, as slowly as you like.
 - **Four levels of help.** Read, Gaps, Letters and Memory.
 - **The whole Bible.** Pick any verses, or start a bundle that opens a new verse every three days.
 - **Old verses too.** Add verses you learned years ago, and one comes back each day.
 - **Works without internet** after the first visit.
+- **Backs up.** Lose your phone, keep your verses. It takes an email and no password.
 
-The text is the [Berean Standard Bible](https://berean.bible), which is in the public domain.
+The text is the [Berean Standard Bible](https://berean.bible), and the voice is [Barry Hays](https://openbible.com/audio/hays/) reading it. Both are in the public domain.
 
 ## Try it
 

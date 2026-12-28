@@ -7,10 +7,20 @@ import { firstVerses, wellKnown } from "@/lib/picks";
 import { openingWords } from "@/lib/words";
 
 /** The splash stays put and its words change. */
-export function WelcomeScreen(props: { onFirst: () => void; onOld: () => void }) {
+export function WelcomeScreen(props: {
+  onFirst: () => void;
+  onOld: () => void;
+  /** Left out until backup is set up. */
+  onRestore?: (() => void) | undefined;
+}) {
   return (
     <div className="welcome">
       <Sunrise still />
+      {props.onRestore && (
+        <button type="button" className="top-pill used-before" onClick={props.onRestore}>
+          <span>I’ve used Memible</span>
+        </button>
+      )}
       <section>
         <h1>
           Keep the verses

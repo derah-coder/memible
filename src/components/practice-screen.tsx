@@ -36,7 +36,7 @@ type Props = {
 
 export function PracticeScreen(props: Props) {
   const { verse, today, suggested, position, total, left, review } = props;
-  const practice = usePractice({ ...props, text: verse.text });
+  const practice = usePractice(props);
   const { state } = practice;
   const { phase, words } = state;
   useVisibleHeight(phase === "typing");

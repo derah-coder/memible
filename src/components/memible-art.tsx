@@ -155,8 +155,39 @@ const SPLASH_RAYS: [width: number, turn: number][] = [
   [47, -22],
 ];
 
+const PAGE_EDGE = "M0 480C48 438 146 438 195 490C244 438 342 438 390 480V844H0Z";
+const COVER = "M0 498C48 456 146 456 195 506C244 456 342 456 390 498V844H0Z";
+
+/** The open Bible alone, for screens with something else behind it. */
+export function Book() {
+  return (
+    <svg
+      className="book"
+      viewBox="0 446 390 398"
+      preserveAspectRatio="xMidYMin slice"
+      aria-hidden="true"
+    >
+      <path className="page-edge" d={PAGE_EDGE} />
+      <path className="cover" d={COVER} />
+    </svg>
+  );
+}
+
 /** The sun rising over an open Bible. Without internet it is behind a cloud. */
-export function Sunrise({ still = false, cloudy = false }: { still?: boolean; cloudy?: boolean }) {
+export function Sunrise(props: {
+  still?: boolean;
+  cloudy?: boolean;
+  /** A tick in the sun. */
+  ticked?: boolean;
+  /** This many cards slide into the Bible. */
+  cards?: number;
+  /** The sun only peeks out. */
+  low?: boolean;
+  /** The sun is up, and the Bible is drawn on its own in front of whatever comes between. */
+  high?: boolean;
+}) {
+  const { still, cloudy, ticked, cards = 0, low, high } = props;
+  const lift = high ? -172 : low ? 66 : 0;
   return (
     // "slice" crops the picture on other phone shapes instead of stretching the sun.
     <svg
@@ -165,7 +196,7 @@ export function Sunrise({ still = false, cloudy = false }: { still?: boolean; cl
       preserveAspectRatio="xMidYMid slice"
       aria-hidden="true"
     >
-      <g className="splash-sun sun-fill">
+      <g className="splash-sun sun-fill" {...(lift && { transform: `translate(0 ${lift})` })}>
         <g className="splash-rays">
           {SPLASH_RAYS.map(([width, turn]) => (
             <rect
@@ -189,11 +220,28 @@ export function Sunrise({ still = false, cloudy = false }: { still?: boolean; cl
           <rect x="162" y="372" width="162" height="40" rx="20" />
         </g>
       )}
-      <path
-        className="page-edge"
-        d="M0 480C48 438 146 438 195 490C244 438 342 438 390 480V844H0Z"
-      />
-      <path className="cover" d="M0 498C48 456 146 456 195 506C244 456 342 456 390 498V844H0Z" />
+      {ticked && <path className="sun-tick is-big" d="M169 402l18 18 36-38" />}
+      {cards > 0 && (
+        <g className="tucked">
+          {Array.from({ length: cards }, (_, i) => (
+            <rect
+              key={i}
+              className={`tucked-${i}`}
+              x="40"
+              y={206 + 50 * i}
+              width="310"
+              height="170"
+              rx="20"
+            />
+          ))}
+        </g>
+      )}
+      {!high && (
+        <>
+          <path className="page-edge" d={PAGE_EDGE} />
+          <path className="cover" d={COVER} />
+        </>
+      )}
     </svg>
   );
 }

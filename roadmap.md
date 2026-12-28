@@ -8,8 +8,9 @@
 - [x] My verses: see them all, hear one, or remove one
 - [x] First visit, old verses, and an easy first day back
 - [x] Works without internet
+- [x] A real reader, Barry Hays, instead of a computer voice
+- [x] Back up verses and move them to a new phone
 - [ ] Try listening on real phones
 - [ ] ESV as the first choice, plus King James and World English
-- [ ] Back up verses and move them to a new phone
 - [ ] Daily reminder
 - [ ] Find a verse by its words

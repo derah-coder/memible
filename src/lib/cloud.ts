@@ -1,0 +1,148 @@
+/** The only place that talks to the online backup: the email code, and one row per person. */
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { mergeProgress, type Backup } from "./backup";
+import type { Progress } from "./plan";
+import { isProgress } from "./progress";
+import { supabase } from "@/integrations/supabase/client";
+
+const SLOWEST = 15_000;
+
+/** What went wrong, in the few ways the screens tell apart. */
+export type Trouble = "offline" | "wait" | "refused" | "deleted" | "signedOut" | "other";
+export class BackupError extends Error {
+  constructor(public trouble: Trouble) {
+    super(trouble);
+  }
+}
+
+type Failure = { status?: number | undefined; code?: string | undefined; message?: string };
+
+function troubleOf(error: Failure): Trouble {
+  if (typeof navigator !== "undefined" && !navigator.onLine) return "offline";
+  if (error.status === 429) return "wait";
+  if (/fetch|network|timeout|abort/i.test(error.message ?? "")) return "offline";
+  return "other";
+}
+
+function check(error: Failure | null): void {
+  if (error) throw new BackupError(troubleOf(error));
+}
+
+const backups = () => (supabase as unknown as SupabaseClient).from("backups");
+const soon = () => AbortSignal.timeout(SLOWEST);
+
+/** Whether the table and the email codes exist yet. They are set up in Lovable, not here. */
+export async function isCloudReady(): Promise<boolean> {
+  const url = import.meta.env["VITE_SUPABASE_URL"] as string | undefined;
+  const apikey = import.meta.env["VITE_SUPABASE_PUBLISHABLE_KEY"] as string | undefined;
+  if (!url || !apikey) return false;
+  try {
+    const ask = (path: string) => fetch(url + path, { headers: { apikey }, signal: soon() });
+    const [settings, table] = await Promise.all([
+      ask("/auth/v1/settings").then((response) => response.json()),
+      ask("/rest/v1/backups?select=version&limit=0"),
+    ]);
+    const { external } = settings as { external?: { email?: boolean } };
+    return external?.email === true && table.status !== 404;
+  } catch {
+    return false;
+  }
+}
+
+/** The email or the code was turned down, rather than something being broken. */
+function checkAnswer(error: Failure | null): void {
+  const { status = 0 } = error ?? {};
+  if (status >= 400 && status < 500 && status !== 429) throw new BackupError("refused");
+  check(error);
+}
+
+export async function sendCode(email: string): Promise<void> {
+  const { error } = await supabase.auth.signInWithOtp({ email });
+  checkAnswer(error);
+}
+
+export async function enterCode(email: string, token: string): Promise<void> {
+  const { error } = await supabase.auth.verifyOtp({ email, token, type: "email" });
+  checkAnswer(error);
+}
+
+/** Signs out on this phone only. */
+export async function leaveCloud(): Promise<void> {
+  await supabase.auth.signOut({ scope: "local" });
+}
+
+type Copy = { progress: Progress; version: number };
+
+async function userId(): Promise<string> {
+  const { data, error } = await supabase.auth.getSession();
+  check(error);
+  if (!data.session) throw new BackupError("signedOut");
+  return data.session.user.id;
+}
+
+export async function readCopy(): Promise<Copy | undefined> {
+  const id = await userId();
+  const { data, error } = await backups()
+    .select("progress, version")
+    .eq("user_id", id)
+    .abortSignal(soon())
+    .maybeSingle<{ progress: unknown; version: number }>();
+  check(error);
+  if (!data) return undefined;
+  // Saved by a newer version of the app: leave it alone.
+  if (!isProgress(data.progress)) throw new BackupError("other");
+  return { progress: data.progress, version: data.version };
+}
+
+/** Saves over the copy numbered `seen`. False when another phone saved in between. */
+async function writeCopy(progress: Progress, seen: number): Promise<boolean> {
+  const id = await userId();
+  const row = { progress, version: seen + 1 };
+  if (seen === 0) {
+    const { error } = await backups()
+      .insert({ ...row, user_id: id })
+      .abortSignal(soon());
+    if (error?.code === "23505") return false;
+    check(error);
+    return true;
+  }
+  const { data, error } = await backups()
+    .update(row)
+    .eq("user_id", id)
+    .eq("version", seen)
+    .select("version")
+    .abortSignal(soon());
+  check(error);
+  return (data ?? []).length > 0;
+}
+
+/** Brings this phone and the copy together. Gives back what both should now hold. */
+export async function syncCopy(
+  mine: Progress,
+  { copy, unsaved }: Pick<Backup, "copy" | "unsaved">,
+): Promise<{ progress: Progress; copy: number }> {
+  for (let tries = 0; tries < 4; tries += 1) {
+    const kept = await readCopy();
+    // Deleted from another phone, so this one stops too.
+    if (!kept && copy > 0) throw new BackupError("deleted");
+    const isNew = kept !== undefined && kept.version !== copy;
+    if (kept && !unsaved) {
+      return isNew
+        ? { progress: kept.progress, copy: kept.version }
+        : { progress: mine, copy: kept.version };
+    }
+    const next = isNew ? mergeProgress(mine, kept.progress) : mine;
+    const seen = kept?.version ?? 0;
+    if (await writeCopy(next, seen)) return { progress: next, copy: seen + 1 };
+  }
+  throw new BackupError("other");
+}
+
+export async function deleteCopy(): Promise<void> {
+  const { error } = await backups()
+    .delete()
+    .eq("user_id", await userId())
+    .abortSignal(soon());
+  check(error);
+  await leaveCloud();
+}

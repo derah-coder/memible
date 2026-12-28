@@ -1,64 +1,95 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { readAloud } from "../lib/voice";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { findClip, serveClip } from "../lib/clip.server";
+import { asWholeMp3, frameSizes } from "../lib/mp3";
+import { wordStarts } from "../lib/voice";
 
-type Speech = { text: string; onstart?: () => void; onend?: () => void; onerror?: () => void };
+/** A silent frame: 128 kbps at 44.1 kHz is 417 bytes, or 418 with padding. */
+const frame = (padded: boolean) => {
+  const bytes = new Uint8Array(padded ? 418 : 417);
+  bytes.set([0xff, 0xfb, padded ? 0x92 : 0x90, 0xc4]);
+  return bytes;
+};
+const join = (parts: Uint8Array[]) => new Uint8Array(parts.flatMap((part) => [...part]));
 
-describe("Reading a verse aloud", () => {
-  const spoken: Speech[] = [];
-  const synth = {
-    speaking: false,
-    pending: false,
-    speak: vi.fn((speech: Speech) => spoken.push(speech)),
-    cancel: vi.fn(),
-  };
-  beforeEach(() => {
-    vi.useFakeTimers();
-    spoken.length = 0;
-    synth.cancel.mockClear();
-    vi.stubGlobal("speechSynthesis", synth);
-    vi.stubGlobal(
-      "SpeechSynthesisUtterance",
-      class {
-        constructor(public text: string) {}
-      },
+describe("Cutting a verse out of a chapter", () => {
+  const piece = join([frame(false), frame(true), frame(false), frame(true)]);
+
+  it("finds every frame and leaves off a half one at the end", () => {
+    expect(frameSizes(piece)).toEqual([417, 418, 417, 418]);
+    expect(frameSizes(piece.subarray(0, 1000))).toEqual([417, 418]);
+    expect(frameSizes(new Uint8Array(500))).toEqual([]);
+  });
+  it("puts a header in front that says how long it is", () => {
+    const file = asWholeMp3(piece);
+    const view = new DataView(file.buffer);
+    expect(frameSizes(file)).toEqual([208, 417, 418, 417, 418]);
+    expect(new TextDecoder().decode(file.subarray(21, 25))).toBe("Xing");
+    expect(view.getUint32(29)).toBe(4);
+    expect(view.getUint32(33)).toBe(file.length);
+    const table = [...file.subarray(37, 137)];
+    expect(table).toEqual([...table].sort((a, b) => a - b));
+    expect(table[50]).toBe(Math.floor((256 * (208 + 417 + 418)) / file.length));
+  });
+  it("won't make a file out of something else", () => {
+    expect(() => asWholeMp3(new Uint8Array(500))).toThrow();
+  });
+});
+
+describe("Where the recordings are", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("knows the verses people start with", async () => {
+    for (const id of ["PSA.23.1", "JHN.3.16", "PHP.4.6", "PSA.100.1-5", "1JN.1.9"]) {
+      const clip = await findClip(id);
+      expect(clip, id).toBeDefined();
+      expect((clip?.end ?? 0) - (clip?.start ?? 0), id).toBeGreaterThan(10_000);
+    }
+  });
+  it("runs a passage from its first verse to its last", async () => {
+    const [first, last, all] = await Promise.all(
+      ["1", "5", "1-5"].map((v) => findClip(`PSA.100.${v}`)),
     );
+    expect(all).toMatchObject({ start: first?.start, end: last?.end });
   });
-  afterEach(() => {
-    vi.useRealTimers();
-    vi.unstubAllGlobals();
+  it("turns down anything that isn't a verse", async () => {
+    for (const id of ["", "PSA", "PSA.23.7", "PSA.151.1", "ABC.1.1", "PSA.100.5-1", "../PSA.1.1"]) {
+      expect(await findClip(id), id).toBeUndefined();
+      expect((await serveClip(id, null)).status, id).toBe(404);
+    }
   });
-  const start = () => {
-    const onEnd = vi.fn();
-    const stop = readAloud(["Jesus", "wept."], 0, false, { onWord: vi.fn(), onEnd });
-    return { onEnd, stop };
-  };
+  it("gives a phone the part it asks for, and says so when the recording is down", async () => {
+    const body = join([frame(false), frame(false)]);
+    const ask = vi.fn(async () => new Response(body, { status: 206 }));
+    vi.stubGlobal("fetch", ask);
+    const part = await serveClip("PSA.23.1", "bytes=0-1");
+    expect(part.status).toBe(206);
+    expect(part.headers.get("content-range")).toBe(`bytes 0-1/${208 + body.length}`);
+    expect((await part.arrayBuffer()).byteLength).toBe(2);
+    expect((await serveClip("PSA.23.1", null)).status).toBe(200);
+    expect((await serveClip("PSA.23.1", "bytes=99999-")).status).toBe(416);
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    ask.mockResolvedValue(new Response("", { status: 503 }));
+    expect((await serveClip("PSA.23.1", null)).status).toBe(502);
+  });
+});
 
-  it("asks again when the voice drops it, then plays", () => {
-    const { onEnd } = start();
-    spoken[0]?.onerror?.();
-    vi.advanceTimersByTime(300);
-    expect(spoken).toHaveLength(2);
-    expect(onEnd).not.toHaveBeenCalled();
-    spoken[1]?.onstart?.();
-    vi.advanceTimersByTime(3000);
-    spoken[1]?.onend?.();
-    expect(onEnd).toHaveBeenCalledExactlyOnceWith(true);
-  });
-  it("says so when it can't play at all", () => {
-    const { onEnd } = start();
-    spoken[0]?.onerror?.();
-    vi.advanceTimersByTime(300);
-    spoken[1]?.onerror?.();
-    expect(onEnd).toHaveBeenCalledExactlyOnceWith(false);
-    vi.advanceTimersByTime(20_000);
-    expect(spoken).toHaveLength(2);
-  });
-  it("stays stopped once stopped", () => {
-    const { onEnd, stop } = start();
-    spoken[0]?.onerror?.();
-    stop();
-    vi.advanceTimersByTime(20_000);
-    expect(spoken).toHaveLength(1);
-    expect(onEnd).not.toHaveBeenCalled();
+describe("Following the reader", () => {
+  it("starts at the beginning, moves forward, and rests at commas", () => {
+    const starts = wordStarts([
+      "The",
+      "LORD",
+      "is",
+      "my",
+      "shepherd;",
+      "I",
+      "shall",
+      "not",
+      "want.",
+    ]);
+    expect(starts[0]).toBe(0);
+    expect(starts).toEqual([...starts].sort((a, b) => a - b));
+    expect(starts.at(-1)).toBeLessThan(1);
+    const [comma, none] = [wordStarts(["one,", "two"]), wordStarts(["one", "two"])];
+    expect(comma[1]).toBeGreaterThan(none[1] ?? 1);
   });
 });

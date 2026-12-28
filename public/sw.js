@@ -37,6 +37,11 @@ self.addEventListener("activate", (event) => {
 
 const isFont = (url) => /^fonts\.(googleapis|gstatic)\.com$/.test(url.hostname);
 const isBuilt = (url) => url.origin === self.location.origin && url.pathname.startsWith("/assets/");
+/** A verse being read. A player asks for it in parts, which can't be kept, so those pass by. */
+const isVoice = (url, request) =>
+  url.origin === self.location.origin &&
+  url.pathname.startsWith("/voice/") &&
+  !request.headers.has("range");
 const isBible = (url) => url.origin === self.location.origin && url.pathname.startsWith("/bible/");
 
 async function keep(request, response) {
@@ -75,7 +80,7 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(request.url);
   if (request.mode === "navigate" && url.origin === self.location.origin) {
     event.respondWith(page(request));
-  } else if (isBuilt(url) || isBible(url) || isFont(url)) {
+  } else if (isBuilt(url) || isBible(url) || isFont(url) || isVoice(url, request)) {
     event.respondWith(savedFirst(request));
   }
 });

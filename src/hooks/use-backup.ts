@@ -1,0 +1,148 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { countVerses, mergeProgress, readBackup, writeBackup, type Backup } from "@/lib/backup";
+import {
+  BackupError,
+  deleteCopy,
+  enterCode,
+  isCloudReady,
+  leaveCloud,
+  readCopy,
+  sendCode,
+  syncCopy,
+} from "@/lib/cloud";
+import type { Progress } from "@/lib/plan";
+
+/** Waits for a pause in the saving, so a sitting isn't sent word by word. */
+const PAUSE = 1500;
+const STOPPED: Partial<Backup> = { email: undefined, copy: 0, unsaved: false, sent: undefined };
+
+/**
+ * Keeps the online copy up to date. It never gets in the way: when it can't save, it tries again
+ * the next time the app is opened, comes back online, or something changes. Off while testing.
+ */
+export function useBackup(
+  progress: Progress | null,
+  adopt: (next: Progress) => Progress,
+  isReal: boolean,
+) {
+  const [backup, setBackup] = useState(readBackup);
+  const latest = useRef({ progress, adopt });
+  useEffect(() => {
+    latest.current = { progress, adopt };
+  });
+  const change = useCallback((patch: Partial<Backup>) => {
+    const next = { ...readBackup(), ...patch }; // Another tab may have changed it.
+    writeBackup(next);
+    setBackup(next);
+  }, []);
+
+  const running = useRef(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+
+  /** Throws when it didn't work. */
+  const sync = useCallback(async () => {
+    clearTimeout(timer.current);
+    if (running.current || !latest.current.progress || !readBackup().email) return;
+    running.current = true;
+    try {
+      for (let moved = true; moved;) {
+        const sent = latest.current.progress;
+        if (!sent) return;
+        const got = await syncCopy(sent, readBackup());
+        // They may have said another card in the meantime.
+        const since: Progress = latest.current.progress ?? sent;
+        moved = since !== sent;
+        if (got.progress !== sent) {
+          const next = moved ? mergeProgress(since, got.progress) : got.progress;
+          latest.current.progress = latest.current.adopt(next);
+        }
+        change({ copy: got.copy, unsaved: moved });
+      }
+    } catch (error) {
+      const trouble = error instanceof BackupError ? error.trouble : "other";
+      if (trouble === "deleted") {
+        change(STOPPED);
+        await leaveCloud().catch(() => undefined);
+      }
+      // This phone was signed out by itself, so ask again rather than stop in silence.
+      if (trouble === "signedOut") change({ ...STOPPED, asked: false });
+      throw error;
+    } finally {
+      running.current = false;
+    }
+  }, [change]);
+  const syncQuietly = useCallback(() => void sync().catch(() => undefined), [sync]);
+
+  const isOpen = isReal && progress !== null;
+  useEffect(() => {
+    if (!isOpen) return;
+    if (!readBackup().email && !readBackup().ready) {
+      void isCloudReady().then((ready) => ready && change({ ready }));
+    }
+    syncQuietly();
+    document.addEventListener("visibilitychange", syncQuietly);
+    window.addEventListener("online", syncQuietly);
+    return () => {
+      clearTimeout(timer.current);
+      document.removeEventListener("visibilitychange", syncQuietly);
+      window.removeEventListener("online", syncQuietly);
+    };
+  }, [isOpen, syncQuietly, change]);
+
+  return {
+    ...backup,
+    isReady: isReal && (backup.ready === true || backup.email !== undefined),
+    change,
+    /** Call after every save. */
+    changed: (next: Progress) => {
+      if (!isReal) return;
+      latest.current.progress = next;
+      if (!readBackup().email) return;
+      change({ unsaved: true });
+      clearTimeout(timer.current);
+      timer.current = setTimeout(syncQuietly, PAUSE);
+    },
+    send: async (email: string) => {
+      await sendCode(email);
+      change({ sent: { to: email, at: Date.now() } });
+    },
+    /** Turns backup on. If this email already has verses, both sets are kept. */
+    keep: async (email: string, code: string) => {
+      await enterCode(email, code);
+      change({ email, copy: 0, unsaved: true, asked: true, sent: undefined });
+      try {
+        await sync();
+      } catch (error) {
+        change(STOPPED);
+        await leaveCloud().catch(() => undefined);
+        throw error instanceof BackupError && error.trouble === "offline"
+          ? error
+          : new BackupError("other");
+      }
+    },
+    /** Brings the verses back to this phone. Gives back how many, or 0 if there are none. */
+    restore: async (email: string, code: string): Promise<number> => {
+      await enterCode(email, code);
+      change({ sent: undefined });
+      const copy = await readCopy();
+      if (!copy || copy.progress.verses.length === 0) {
+        await leaveCloud();
+        return 0;
+      }
+      const mine = latest.current.progress;
+      const isEmpty = !mine || mine.verses.length === 0;
+      const next = isEmpty ? copy.progress : mergeProgress(mine, copy.progress);
+      latest.current.progress = latest.current.adopt(next);
+      change({ email, copy: copy.version, unsaved: !isEmpty, asked: true });
+      if (!isEmpty) syncQuietly();
+      return countVerses(next);
+    },
+    /** Deletes the online copy. The verses stay on this phone. */
+    stop: async () => {
+      await deleteCopy();
+      change(STOPPED);
+    },
+  };
+}
+
+export type BackupControls = ReturnType<typeof useBackup>;

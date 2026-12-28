@@ -1,0 +1,343 @@
+/* The email, then the 6 numbers. The form stays at the top so a keyboard never covers it. */
+.phone > .backup {
+  height: var(--screen);
+  padding-top: 14px;
+  background: var(--sky);
+  text-align: center;
+  overflow: hidden;
+}
+.backup-bar {
+  flex: none;
+  display: flex;
+  justify-content: flex-start;
+  height: 44px;
+}
+.backup-bar .text-link {
+  margin-left: auto;
+}
+.backup > section {
+  flex: none;
+  margin-top: 6px;
+}
+.backup h1,
+.backup-done h1 {
+  font-size: min(36px, 9.2vw);
+  line-height: 1.12;
+  letter-spacing: -0.035em;
+}
+.backup p {
+  margin-top: 10px;
+  color: var(--grey);
+  font-size: 17px;
+  line-height: 1.4;
+  font-weight: 700;
+}
+.backup p strong {
+  display: block;
+  overflow: hidden;
+  color: var(--ink);
+  font-weight: 900;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.email {
+  display: block;
+  width: 100%;
+  height: 62px;
+  margin: 22px 0 14px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 18px;
+  background: var(--white);
+  color: var(--ink);
+  font: inherit;
+  font-size: 19px;
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--ink) 9%, transparent);
+}
+.email::placeholder {
+  color: var(--grey);
+  opacity: 1;
+}
+.email:focus-visible {
+  outline: 3px solid var(--ink);
+}
+
+.code {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  margin-top: 20px;
+}
+.code span {
+  display: grid;
+  place-items: center;
+  width: min(50px, 14.4%);
+  height: 62px;
+  border: 3px solid var(--white);
+  border-radius: 16px;
+  background: var(--white);
+  font-size: 28px;
+  font-weight: 900;
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--ink) 9%, transparent);
+}
+.code:focus-within .is-next {
+  border-color: var(--ink);
+}
+/* One real field lies over the six boxes, so pasting and the phone's own code tip work. */
+.code input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: transparent;
+  caret-color: transparent;
+  font-size: 28px;
+}
+.code input:focus {
+  outline: none;
+}
+.backup .code-told {
+  min-height: 24px;
+}
+.code-links {
+  display: flex;
+  justify-content: center;
+  gap: 28px;
+}
+
+/* The cards slide into a Bible at the bottom. */
+.backup-cards {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  margin: min(58px, 5vh) 20px 0;
+}
+.backup-cards > span {
+  --tuck: 70px;
+  display: block;
+  height: calc(min(54px, 6.4vh) + var(--tuck));
+  margin-bottom: calc(-1 * var(--tuck));
+  padding: 0 20px;
+  border-radius: 20px;
+  background: var(--white);
+  font-size: 17px;
+  line-height: min(54px, 6.4vh);
+  text-align: left;
+  box-shadow: 0 -2px 10px color-mix(in srgb, var(--ink) 12%, transparent);
+}
+.backup-cards > span:nth-child(2) {
+  background: color-mix(in srgb, var(--blue-mid) 17%, var(--sky));
+}
+.backup-cards > span:nth-child(3) {
+  background: color-mix(in srgb, var(--blue-mid) 50%, var(--sky));
+}
+.backup-cards > span:nth-child(4) {
+  background: var(--blue-mid);
+}
+.backup-cards > span:nth-child(5) {
+  height: 100%;
+  background: var(--blue);
+  color: var(--white);
+}
+.book {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+}
+.backup-cards .book {
+  left: -40px;
+  width: calc(100% + 80px);
+  height: min(174px, 20.6vh);
+}
+
+/* Saved, back again, or nothing there */
+.backup-done {
+  position: relative;
+  height: var(--screen);
+  overflow: hidden;
+  background: var(--sky);
+  color: var(--white);
+  text-align: center;
+}
+.backup-done section {
+  position: absolute;
+  top: 67%;
+  left: 20px;
+  right: 20px;
+  animation: rise 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+.backup-done p {
+  margin: 10px 0 26px;
+  color: var(--sky);
+  font-size: 18px;
+  line-height: 1.4;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.is-none section {
+  top: 65%;
+}
+.is-none p {
+  margin-bottom: 20px;
+}
+.tucked rect {
+  animation: tuck 0.7s 0.15s cubic-bezier(0.5, 0, 0.6, 1) both;
+}
+.tucked-0 {
+  fill: var(--white);
+}
+.tucked-1 {
+  fill: color-mix(in srgb, var(--blue-mid) 17%, var(--sky));
+}
+.tucked-2 {
+  fill: color-mix(in srgb, var(--blue-mid) 50%, var(--sky));
+}
+.tucked-3 {
+  fill: var(--blue-mid);
+}
+.tucked-4 {
+  fill: var(--blue);
+}
+.sun-tick.is-big {
+  stroke-width: 12;
+  animation: fade 0.3s 0.7s backwards;
+}
+@keyframes tuck {
+  to {
+    transform: translateY(300px);
+  }
+}
+.is-back .book {
+  height: 330px;
+}
+.is-back section {
+  top: auto;
+  bottom: calc(330px - 108px);
+  transform: translateY(100%);
+  animation: none;
+}
+.back-cards {
+  position: absolute;
+  top: calc(100% - 330px - 232px);
+  left: 20px;
+  right: 20px;
+  color: var(--ink);
+  text-align: left;
+  animation: lift 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+.back-cards li {
+  --tuck: 60px;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  height: calc(48px + var(--tuck));
+  margin-bottom: calc(-1 * var(--tuck));
+  padding: 0 20px var(--tuck);
+  border-radius: 20px;
+  background: color-mix(in srgb, var(--blue-mid) 50%, var(--sky));
+  font-size: 17px;
+  box-shadow: 0 -2px 10px color-mix(in srgb, var(--ink) 12%, transparent);
+}
+.back-cards .is-due {
+  background: var(--white);
+}
+.back-cards strong {
+  flex: 1;
+  font-weight: 800;
+}
+.back-cards strong + span {
+  font-size: 16px;
+  font-weight: 700;
+}
+/* Fewer cards on a short screen, so the sun still shows. */
+@media (max-height: 700px) {
+  .back-cards {
+    top: calc(100% - 330px - 136px);
+  }
+  .back-cards li:nth-child(n + 4) {
+    display: none;
+  }
+}
+@keyframes lift {
+  from {
+    transform: translateY(240px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tucked {
+    display: none;
+  }
+  .back-cards {
+    animation: none;
+  }
+}
+
+/* The small white buttons at the top right */
+.top-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.top-pill {
+  height: 44px;
+}
+.top-pill span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 15px;
+  border-radius: 18px;
+  background: var(--white);
+  color: var(--ink);
+  font-size: 16px;
+  box-shadow: 0 1px 6px color-mix(in srgb, var(--ink) 12%, transparent);
+}
+.top-pill svg {
+  margin-left: -4px;
+}
+.used-before {
+  position: absolute;
+  z-index: 1;
+  top: 22px;
+  right: 20px;
+}
+.used-before.top-pill span {
+  height: 44px;
+  padding: 0 17px;
+  border-radius: 22px;
+}
+
+/* The sheet behind "Backed up" */
+.sheet .backup-title {
+  font-size: min(28px, 7.4vw);
+  line-height: 1.2;
+  letter-spacing: -0.025em;
+}
+.backup-title ~ .sheet-line {
+  margin: 6px 0 20px;
+  overflow-wrap: anywhere;
+}
+.new-phone {
+  margin-bottom: 18px;
+  padding: 20px 22px 22px;
+  border-radius: 22px;
+  background: var(--ink);
+  color: var(--white);
+}
+.new-phone p {
+  color: var(--sky);
+  font-size: 16px;
+  line-height: 1.4;
+  font-weight: 700;
+}
+.new-phone strong {
+  display: block;
+  margin-top: 2px;
+  font-size: 24px;
+  line-height: 1.25;
+  font-weight: 900;
+  letter-spacing: -0.02em;
+}

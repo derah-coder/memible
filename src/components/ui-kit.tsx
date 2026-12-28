@@ -13,16 +13,26 @@ export function ScreenTop(props: {
   /** An arrow instead of a cross, for one step of the way in. */
   isStep?: boolean;
   action?: ReactNode;
+  /** Across from the close button. */
+  corner?: ReactNode;
 }) {
   return (
     <header className="screen-top">
-      <button type="button" className="close" aria-label={props.closeLabel} onClick={props.onClose}>
-        {props.isStep ? (
-          <ChevronLeft size={28} strokeWidth={2.6} />
-        ) : (
-          <X size={26} strokeWidth={2.6} />
-        )}
-      </button>
+      <div className="top-bar">
+        <button
+          type="button"
+          className="close"
+          aria-label={props.closeLabel}
+          onClick={props.onClose}
+        >
+          {props.isStep ? (
+            <ChevronLeft size={28} strokeWidth={2.6} />
+          ) : (
+            <X size={26} strokeWidth={2.6} />
+          )}
+        </button>
+        {props.corner}
+      </div>
       <div className="screen-title">
         <h1>{props.title}</h1>
         {props.action}

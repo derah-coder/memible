@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { AddScreen, type Picked } from "@/components/add-screen";
 import { AllDoneScreen, BundleDoneScreen } from "@/components/all-done-screen";
 import { AskScreen, IdeaScreen } from "@/components/ask-screen";
+import { BackupPill, KeepScreen, RestoreScreen } from "@/components/backup-screens";
 import { BundlePreview, BundleProgress } from "@/components/bundle-screen";
 import { HomeScreen } from "@/components/home-screen";
 import { Splash } from "@/components/memible-art";
@@ -11,7 +12,9 @@ import { MyVersesScreen } from "@/components/my-verses-screen";
 import { PracticeScreen } from "@/components/practice-screen";
 import { Toast, type Notice } from "@/components/toast";
 import { FirstVerseScreen, OldVersesScreen, WelcomeScreen } from "@/components/welcome-screens";
+import { useBackup } from "@/hooks/use-backup";
 import { useProgress } from "@/hooks/use-progress";
+import { shouldAsk } from "@/lib/backup";
 import type { BibleVerse } from "@/lib/bible";
 import { dayKey } from "@/lib/days";
 import { canListen } from "@/lib/listener";
@@ -23,6 +26,7 @@ import {
   levelFor,
   removeVerse,
   reviewFor,
+  startDay,
   todaysCards,
   type Progress,
 } from "@/lib/plan";
@@ -43,6 +47,8 @@ const views = [
   "first",
   "old",
   "find",
+  "backup",
+  "restore",
 ] as const;
 type View = (typeof views)[number];
 
@@ -139,6 +145,17 @@ function Index() {
     picks: [],
   });
 
+  const backup = useBackup(
+    progress,
+    (next) => {
+      const opened = startDay(next, today);
+      setNotice(null); // Its Undo would bring back an older copy.
+      save(opened);
+      return opened;
+    },
+    testing === undefined,
+  );
+
   useEffect(() => {
     if (!splash) return;
     const timer = setTimeout(() => setSplash(false), 2000);
@@ -183,6 +200,7 @@ function Index() {
 
   const keep = (next: Progress, told?: Notice) => {
     const saved = save(next);
+    backup.changed(next);
     setNotice(saved ? (told ?? null) : { text: "Progress can’t be saved on this device" });
   };
   const keepWithUndo = (next: Progress, line: string) => {
@@ -219,6 +237,11 @@ function Index() {
       return;
     }
     setSession(null);
+    if (shouldAsk(backup, after)) {
+      backup.change({ asked: true });
+      swap({ view: "backup" });
+      return;
+    }
     back();
   };
   const finishCard = (verse: Verse, missed: boolean) => {
@@ -281,6 +304,7 @@ function Index() {
         <WelcomeScreen
           onFirst={() => open({ view: "first" })}
           onOld={() => open({ view: "old" })}
+          onRestore={backup.isReady ? () => open({ view: "restore" }) : undefined}
         />
       );
     }
@@ -411,6 +435,14 @@ function Index() {
           <MyVersesScreen
             progress={progress}
             today={today}
+            corner={
+              <BackupPill
+                backup={backup}
+                progress={progress}
+                onStart={() => open({ view: "backup" })}
+                onNotice={(line) => setNotice({ text: line })}
+              />
+            }
             onSay={(verse) => say([verse.id])}
             onRemove={remove}
             onClose={back}
@@ -438,6 +470,13 @@ function Index() {
             onClose={back}
           />
         );
+
+      case "backup":
+      case "restore": {
+        if (!backup.isReady) return home();
+        const Screen = search.view === "backup" ? KeepScreen : RestoreScreen;
+        return <Screen backup={backup} progress={progress} today={today} onClose={back} />;
+      }
 
       default:
         return home();

@@ -4,7 +4,6 @@ import { Speaker } from "./icons";
 import type { PracticeControls } from "@/hooks/use-practice";
 import { canListen } from "@/lib/listener";
 import { isMissed, slipLine, type Practice } from "@/lib/practice";
-import { canRead } from "@/lib/voice";
 
 export type Result = { back: string; byHeart: boolean; canFlip: boolean };
 
@@ -100,7 +99,7 @@ function Controls({ practice, result, last, onNext }: Props) {
       }
       return (
         <div className="panel-pair">
-          {reading && canRead() && (
+          {reading && (
             <button type="button" className="panel-white" onClick={practice.hear}>
               <Speaker />
               {state.heard ? "Hear it again" : "Hear it"}
@@ -144,7 +143,7 @@ function Controls({ practice, result, last, onNext }: Props) {
             </button>
           ) : (
             <>
-              {reading && canRead() && (
+              {reading && (
                 <button type="button" className="panel-white" onClick={practice.hear}>
                   <Speaker />
                   {state.heard ? "Hear it again" : "Hear it"}

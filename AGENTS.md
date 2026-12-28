@@ -36,6 +36,8 @@ use the editor.
 - The Bible is in `public/bible/bsb/`, one file per book, loaded through `src/lib/bible.ts`. Never retype or reword a verse. `src/lib/verses.ts` only holds the demo verses, word for word from the same text.
 - Never paste ESV or other copyrighted Bible text into code, tests or prompts. The ESV will come from its own service, through a server function, with the key in Secrets.
 - Progress is saved on the device, only through `src/lib/progress.ts`. If its shape changes, old saved progress must still load.
+- Backup: `src/lib/backup.ts` has the rules (joining two phones never loses anything learned), `src/lib/cloud.ts` is the only file that talks to the online copy, and `src/hooks/use-backup.ts` keeps it up to date. Everyone has one row in the `backups` table. The buttons stay hidden until that table and email-code sign-in exist, and while testing.
+- The voice: `src/lib/voice.ts` plays Barry Hays from `/voice/PSA.23.1`, and uses the phone's voice (`src/lib/phone-voice.ts`) when there is no internet. That address cuts the verse out of his chapter recording. `src/data/hays/` says where each verse is in bytes: two numbers a verse, start and size, and 0 when it isn't known. They were measured by listening to every chapter, so never edit them by hand. A computer voice must never read the ESV.
 - The microphone (`src/lib/listener.ts`) is only on between Start and Pause or the end of the verse. Practice also works by typing, and by checking yourself.
 - `public/sw.js` keeps the app working without internet. It only runs in the published app, not in the editor's preview.
 - Colors are only in `src/colors.css`. No red. Dark blue means selected. Gold is the one main action.

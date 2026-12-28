@@ -20,7 +20,7 @@ function readRaw(key: string): unknown {
   }
 }
 
-function isProgress(data: unknown): data is Progress {
+export function isProgress(data: unknown): data is Progress {
   const progress = data as Partial<Progress> | null;
   return (
     progress?.version === 2 &&
