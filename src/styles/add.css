@@ -1,0 +1,528 @@
+/* Book and chapter */
+.fields {
+  flex: none;
+  position: relative;
+  z-index: 2;
+  display: flex;
+  gap: 8px;
+  margin-top: 14px;
+}
+.field {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-width: 0;
+  height: 58px;
+  padding: 0 12px 0 16px;
+  border: 2.5px solid var(--white);
+  border-radius: 18px;
+  background: var(--white);
+  font-size: 19px;
+  white-space: nowrap;
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--ink) 9%, transparent);
+}
+.field:first-child {
+  flex: 1.63;
+}
+.field[aria-expanded="true"] {
+  border-color: var(--ink);
+}
+.field > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.field svg {
+  flex: none;
+}
+.hint {
+  color: var(--grey);
+}
+.menu {
+  position: absolute;
+  top: 68px;
+  left: 0;
+  right: 0;
+  max-height: calc(var(--screen) - 214px - var(--safe));
+  overflow-y: auto;
+  border-radius: 20px;
+  background: var(--white);
+  box-shadow: 0 10px 34px color-mix(in srgb, var(--ink) 20%, transparent);
+}
+.menu button {
+  border-radius: 12px;
+  font-weight: 800;
+}
+.menu [aria-pressed="true"] {
+  background: var(--ink) !important;
+  color: var(--white);
+}
+.menu-books {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 10px 8px;
+}
+.menu-books > div {
+  flex: 1;
+  min-width: 0;
+}
+.menu-books h2 {
+  margin-bottom: 4px;
+  padding: 0 10px;
+  color: var(--grey);
+  font-size: 15px;
+  line-height: 30px;
+  font-weight: 800;
+  letter-spacing: 0;
+}
+.menu-books button {
+  display: block;
+  width: 100%;
+  height: 44px;
+  padding: 0 10px;
+  overflow: hidden;
+  font-size: min(17px, 4.4vw);
+  letter-spacing: -0.01em;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.menu-chapters {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 6px;
+  padding: 12px;
+}
+.menu-chapters button {
+  height: 48px;
+  background: var(--sky-light);
+  font-size: 18px;
+}
+
+/* The verses of a chapter */
+.verse-list {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  margin: 6px calc(-1 * var(--side)) 0;
+  padding: 2px var(--side) calc(28px + var(--safe));
+  overflow-y: auto;
+}
+.verse-list > * {
+  flex: none;
+}
+.verse-list-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: -4px;
+  color: var(--grey);
+  font-size: 16px;
+  font-weight: 700;
+}
+.verse-list-top .text-link {
+  color: var(--ink);
+}
+.verse-row,
+.idea-row,
+.old-row {
+  display: flex;
+  gap: 10px;
+  width: 100%;
+  border-radius: 18px;
+  background: var(--white);
+  text-align: left;
+  box-shadow: 0 1px 6px color-mix(in srgb, var(--ink) 7%, transparent);
+}
+.verse-row[aria-pressed="true"],
+.idea-row[aria-pressed="true"],
+.old-row[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--white);
+}
+.verse-row {
+  align-items: flex-start;
+  padding: 14px 16px;
+  font-size: 17px;
+  line-height: 1.4;
+  font-weight: 700;
+}
+.verse-number {
+  flex: none;
+  min-width: 24px;
+  font-weight: 900;
+}
+.verse-text {
+  flex: 1;
+}
+
+/* The bar that rises once something is picked */
+.action-bar {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  margin: 0 calc(-1 * var(--side));
+  padding: 16px var(--side) calc(20px + var(--safe));
+  border-radius: 24px 24px 0 0;
+  background: var(--paper);
+  box-shadow: 0 -6px 24px color-mix(in srgb, var(--ink) 16%, transparent);
+}
+.action-bar .quiet-link {
+  margin: 4px 0 -8px;
+}
+.bar-line {
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+  margin: 0 2px 12px;
+  font-size: 17px;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+.bar-line span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.bar-line span + span,
+.bar-note {
+  color: var(--grey);
+  font-size: 16px;
+  font-weight: 700;
+}
+.bar-note {
+  margin-bottom: 12px;
+  text-align: center;
+}
+
+/* Bundles to start from */
+.bundles {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  margin: 28px calc(-1 * var(--side)) 0;
+  padding: 0 var(--side) calc(20px + var(--safe));
+  overflow-y: auto;
+}
+.bundles h2 {
+  margin-bottom: 12px;
+  font-size: 20px;
+  line-height: 1.3;
+}
+.mind-row {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 58px;
+  padding: 0 16px;
+  border-radius: 18px;
+  background: var(--white);
+  color: var(--grey);
+  font-size: 19px;
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--ink) 9%, transparent);
+}
+.bundle-tiles {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  min-height: 300px;
+  max-height: 472px;
+  margin-top: 16px;
+}
+/* Each tile is a little deck: two more cards show behind it. */
+.bundle-tile {
+  --card: var(--ink);
+  --second: var(--blue);
+  --third: var(--blue-mid);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  margin-top: 24px;
+  padding: 18px;
+  border-radius: 20px;
+  background: var(--card);
+  color: var(--white);
+  text-align: left;
+  box-shadow:
+    0 -12px 0 var(--second),
+    0 -24px 0 var(--third);
+}
+.bundle-tile:nth-child(2) {
+  --card: var(--blue);
+  --second: var(--blue-mid);
+  --third: var(--blue-soft);
+}
+.bundle-tile:nth-child(3) {
+  --card: var(--blue-mid);
+  --second: var(--blue-soft);
+  --third: var(--sky);
+  color: var(--ink);
+}
+.bundle-tile:nth-child(4) {
+  --card: var(--blue-soft);
+  --second: var(--sky);
+  --third: var(--sky-light);
+  color: var(--ink);
+}
+.bundle-name {
+  font-size: min(25px, 6.4vw);
+  line-height: 1.12;
+  font-weight: 900;
+  letter-spacing: -0.025em;
+}
+.bundle-count {
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.no-internet {
+  margin: auto 0;
+  text-align: center;
+}
+.no-internet h2 {
+  font-size: 32px;
+}
+.no-internet p {
+  margin: 8px 0 24px;
+  color: var(--grey);
+  font-size: 18px;
+  line-height: 1.4;
+  font-weight: 700;
+}
+
+/* A bundle: learned cards above, the one being learned, waiting cards below */
+.bundle-screen {
+  padding-bottom: calc(20px + var(--safe)) !important;
+}
+.bundle-cards {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  margin-top: 18px;
+}
+.bundle-row {
+  --tuck: 34px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: calc(54px + var(--tuck));
+  margin-bottom: calc(-1 * var(--tuck));
+  padding: 0 22px var(--tuck);
+  border-radius: 22px;
+  background: var(--white);
+  color: var(--grey);
+  font-size: 17px;
+  white-space: nowrap;
+  box-shadow: 0 -2px 10px color-mix(in srgb, var(--ink) 9%, transparent);
+}
+.bundle-row:last-child {
+  --tuck: 0px;
+  height: 58px;
+}
+.bundle-row.is-learned {
+  background: var(--sky);
+  color: var(--ink);
+}
+.bundle-row.is-learned:nth-child(even) {
+  background: var(--blue-soft);
+}
+.bundle-side {
+  margin-left: auto;
+  font-size: 16px;
+  font-weight: 700;
+}
+.now-card {
+  --tuck: 22px;
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 330px;
+  max-height: 440px;
+  margin-bottom: calc(-1 * var(--tuck));
+  padding: 20px 18px calc(18px + var(--tuck));
+  border-radius: 22px;
+  background: var(--ink);
+  color: var(--white);
+  box-shadow: 0 -2px 10px color-mix(in srgb, var(--ink) 10%, transparent);
+}
+.now-card:last-child {
+  --tuck: 0px;
+}
+.now-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 4px;
+  font-size: 16px;
+}
+.days {
+  display: flex;
+  gap: 7px;
+}
+.days i {
+  width: 18px;
+  height: 18px;
+  border: 2.5px solid var(--bar);
+  border-radius: 50%;
+}
+.days .is-next {
+  border-color: var(--sun);
+}
+.days .is-done {
+  border-color: var(--sun);
+  background: var(--sun);
+}
+.now-text {
+  margin: auto 0;
+  padding: 16px 4px;
+  font-size: 26px;
+  line-height: 1.36;
+}
+.now-text.is-short {
+  font-size: 31px;
+}
+.now-text.is-long {
+  font-size: 22px;
+}
+.now-bar {
+  display: inline-block;
+  height: 0.55em;
+  border-radius: 7px;
+  background: var(--bar);
+}
+.now-rule {
+  margin-bottom: 14px;
+  padding: 0 4px;
+  color: var(--sky);
+  font-size: 16px;
+  line-height: 1.4;
+  font-weight: 700;
+}
+
+/* What's on your mind? */
+.ask-screen form {
+  position: relative;
+  min-height: 154px;
+  margin-top: 16px;
+}
+.ask-screen input {
+  width: 100%;
+  height: 62px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 18px;
+  background: var(--white);
+  color: var(--ink);
+  font: inherit;
+  font-size: 19px;
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--ink) 9%, transparent);
+}
+.ask-screen input:focus-visible {
+  outline: 2.5px solid var(--ink);
+  outline-offset: -2.5px;
+}
+.ask-screen form .gold-button {
+  margin-top: 14px;
+}
+.ask-screen input::placeholder,
+.type-box input::placeholder {
+  color: var(--grey);
+  opacity: 1;
+}
+.nothing-close {
+  margin: 14px 2px 0;
+  color: var(--grey);
+  font-size: 17px;
+  line-height: 1.4;
+  font-weight: 700;
+}
+.ask-sun {
+  flex: 0 1 160px;
+  display: block;
+  width: 100%;
+  min-height: 0;
+  max-width: 350px;
+  margin: auto auto 0;
+  overflow: visible;
+}
+.idea-cards,
+.help-card {
+  position: relative;
+  flex: none;
+}
+.idea-cards button {
+  --tuck: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  height: calc(min(88px, 10.4vh) + var(--tuck));
+  margin-bottom: calc(-1 * var(--tuck));
+  padding: 0 20px var(--tuck);
+  border-radius: 22px;
+  background: var(--sky);
+  font-size: min(21px, 5.4vw);
+  font-weight: 900;
+  letter-spacing: -0.015em;
+  text-align: left;
+  box-shadow: 0 -2px 10px color-mix(in srgb, var(--ink) 10%, transparent);
+}
+.idea-cards button:nth-child(2) {
+  background: var(--blue-soft);
+}
+.idea-cards button:nth-child(3) {
+  background: var(--blue-mid);
+}
+.idea-cards button:nth-child(4) {
+  --tuck: 0px;
+  height: calc(min(110px, 13vh) + var(--safe));
+  padding-bottom: calc(14px + var(--safe));
+  border-radius: 22px 22px 0 0;
+  background: var(--blue);
+  color: var(--white);
+}
+.help-card {
+  padding: 32px 18px calc(14px + var(--safe));
+  border-radius: 22px 22px 0 0;
+  background: var(--ink);
+  color: var(--white);
+  text-align: center;
+}
+.help-card h2 {
+  font-size: min(30px, 7.6vw);
+  line-height: 1.2;
+}
+.help-card p {
+  margin: 12px 8px 24px;
+  color: var(--sky);
+  font-size: 18px;
+  line-height: 1.4;
+  font-weight: 700;
+}
+
+/* The verses it finds */
+.idea-row {
+  flex-direction: column;
+  gap: 3px;
+  padding: 14px 16px 16px 18px;
+}
+.idea-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  font-size: 18px;
+  line-height: 1.4;
+  font-weight: 900;
+}
+.idea-text {
+  font-size: 17px;
+  line-height: 1.4;
+  font-weight: 700;
+}

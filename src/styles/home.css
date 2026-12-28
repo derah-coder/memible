@@ -1,0 +1,414 @@
+/* Top of home and all done */
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 22px 0 14px;
+}
+.topbar h1 {
+  font-size: min(28px, 7.2vw);
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.nav-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+.my-verses {
+  height: 46px;
+  padding: 0 15px;
+  border-radius: 23px;
+  background: var(--white);
+  font-size: 16px;
+  white-space: nowrap;
+  box-shadow: 0 1px 6px color-mix(in srgb, var(--ink) 12%, transparent);
+}
+.add {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: var(--ink);
+  color: var(--white);
+}
+
+/* Today's cards. Each card tucks well under the next, so no gap shows at the round corners. */
+.back-card {
+  --tuck: 28px;
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  width: 100%;
+  height: calc(56px + var(--tuck));
+  margin-bottom: calc(-1 * var(--tuck));
+  padding: 0 22px var(--tuck);
+  border-radius: 22px;
+  background: var(--white);
+  font-size: 18px;
+  text-align: left;
+  box-shadow: 0 -2px 10px color-mix(in srgb, var(--ink) 9%, transparent);
+}
+.due-dot {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--sun);
+}
+.back-reference {
+  flex: 1;
+}
+.back-ago {
+  color: var(--grey);
+  font-size: 15px;
+  font-weight: 700;
+}
+.front-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  min-height: 392px;
+  padding: 18px;
+  border-radius: 22px;
+  background: var(--ink);
+  color: var(--white);
+  box-shadow:
+    0 -2px 10px color-mix(in srgb, var(--ink) 10%, transparent),
+    0 14px 30px color-mix(in srgb, var(--ink) 14%, transparent);
+}
+.card-history {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 24px;
+  padding: 0 4px;
+  font-size: 15px;
+  font-weight: 700;
+}
+.said-count {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.tally {
+  height: 24px;
+  fill: none;
+  stroke: var(--sun);
+  stroke-width: 3.6;
+  stroke-linecap: round;
+}
+.card-verse {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 8px 0;
+  text-align: center;
+}
+.new-pill {
+  padding: 2px 11px;
+  border-radius: 13px;
+  background: var(--sun);
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 900;
+}
+.bundle-line {
+  align-self: center;
+  min-height: 44px;
+  margin: 2px 0 -10px;
+  padding: 0 6px;
+  color: var(--sky);
+  font-size: 16px;
+  font-weight: 700;
+  text-decoration: underline;
+  text-decoration-color: var(--blue-mid);
+  text-underline-offset: 4px;
+}
+.card-verse h2 {
+  line-height: 1.1;
+  letter-spacing: -0.035em;
+  white-space: nowrap;
+}
+.preview {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: center;
+  justify-content: center;
+  gap: 0 6px;
+  min-height: 92px;
+  margin: 14px 0 10px;
+  padding: 0 6px;
+  font-size: 18px;
+  line-height: 1.3;
+}
+.preview > span {
+  display: inline-flex;
+  align-items: center;
+}
+.preview-read {
+  gap: 0 5px;
+  font-size: 17px;
+}
+.preview-letters {
+  gap: 2px 10px;
+  font-size: 21px;
+}
+.preview-memory > span {
+  min-height: 26px;
+}
+.preview-bar {
+  height: 12px;
+  border-radius: 6px;
+  background: var(--bar);
+}
+
+/* Five cards or more: slimmer rows, and the rest are counted. */
+.is-full .back-card {
+  height: calc(46px + var(--tuck));
+}
+.more-cards {
+  margin-bottom: 8px;
+  color: var(--grey);
+  font-size: 15px;
+  line-height: 1.3;
+  font-weight: 700;
+}
+
+/* The first day back after a long break */
+.is-welcome {
+  background: linear-gradient(var(--sky) 190px, transparent 0);
+}
+.welcome-line {
+  display: flex;
+  justify-content: space-between;
+  height: 62px;
+  margin-top: -12px;
+}
+.welcome-line p {
+  font-size: 18px;
+  line-height: 1.35;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.side-sun {
+  flex: none;
+  align-self: flex-end;
+  width: 180px;
+  height: 90px;
+  margin: 0 -8px -22px 0;
+}
+.is-welcome .topbar h1 {
+  font-size: min(26px, 6.7vw);
+}
+.is-welcome .card-stack {
+  position: relative;
+  margin-top: 6px;
+}
+
+/* Coming back. The last card runs off the bottom of the screen. */
+.coming {
+  --row: 46px;
+  --tuck: 24px;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  margin-top: 26px;
+}
+.coming h2 {
+  margin-bottom: 8px;
+  font-size: 17px;
+  line-height: 30px;
+  letter-spacing: -0.01em;
+}
+.coming ul {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+.coming li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  height: calc(var(--row) + var(--tuck));
+  margin-bottom: calc(-1 * var(--tuck));
+  padding: 0 22px var(--tuck);
+  border-radius: 18px 18px 0 0;
+  background: var(--sky);
+  font-size: 16px;
+  box-shadow: 0 -2px 10px color-mix(in srgb, var(--ink) 9%, transparent);
+}
+.coming li:last-child {
+  flex: 1 0 var(--row);
+  height: auto;
+  margin-bottom: 0;
+  padding-bottom: 0;
+  align-items: flex-start;
+  line-height: var(--row);
+}
+/* Only a few cards: the last one ends instead of running off the screen. */
+.coming .is-short {
+  flex: none;
+}
+.coming .is-short li:last-child {
+  flex: none;
+  height: calc(var(--row) + 6px);
+  border-radius: 18px;
+}
+.coming li:nth-child(2) {
+  background: var(--blue-soft);
+}
+.coming li:nth-child(3) {
+  background: var(--blue-mid);
+}
+.coming li:nth-child(4) {
+  background: var(--blue);
+  color: var(--white);
+}
+.coming-date {
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* All done */
+.all-done {
+  background: var(--sky);
+}
+.full-sun {
+  flex: none;
+  width: 280px;
+  height: 280px;
+  margin: 0 auto;
+}
+.all-done h1 {
+  margin-top: 26px;
+  font-size: min(39px, 10vw);
+  line-height: 1.15;
+  letter-spacing: -0.035em;
+  text-align: center;
+  white-space: nowrap;
+}
+.see-you {
+  margin-top: 8px;
+  font-size: 23px;
+  line-height: 1.35;
+  text-align: center;
+}
+.all-done .coming {
+  --row: 54px;
+  margin-top: 60px;
+}
+.all-done .coming li:first-child {
+  background: var(--white);
+}
+
+/* The next verse of a bundle opened today */
+.next-verse,
+.joined-cards {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+.edge-card {
+  flex: none;
+  height: 80px;
+  margin-bottom: -62px;
+  border-radius: 22px;
+  background: var(--white);
+  box-shadow: 0 -2px 10px color-mix(in srgb, var(--ink) 10%, transparent);
+}
+.edge-card:nth-child(2) {
+  background: var(--blue-soft);
+}
+.edge-card:nth-child(3) {
+  background: var(--blue-mid);
+}
+.edge-card:nth-child(4) {
+  background: var(--blue);
+}
+.next-verse {
+  margin-top: 45px;
+}
+.next-verse section,
+.joined-cards section {
+  position: relative;
+  flex: 1;
+  padding: 36px 18px calc(14px + var(--safe));
+  border-radius: 22px 22px 0 0;
+  background: var(--ink);
+  color: var(--white);
+  text-align: center;
+  box-shadow: 0 -2px 10px color-mix(in srgb, var(--ink) 14%, transparent);
+}
+.next-verse h2 {
+  font-size: min(44px, 10.8vw);
+  line-height: 1.1;
+  letter-spacing: -0.035em;
+  white-space: nowrap;
+}
+.next-verse p {
+  margin: 10px 0 28px;
+  color: var(--sky);
+  font-size: 19px;
+  line-height: 1.4;
+  font-weight: 700;
+}
+.has-next .full-sun {
+  width: 240px;
+  height: 240px;
+}
+.has-next h1 {
+  margin-top: 16px;
+}
+
+/* A whole passage is learned */
+.bundle-done .full-sun {
+  width: 330px;
+  height: 330px;
+  margin-top: 50px;
+}
+.bundle-done .edge-card {
+  height: 90px;
+  margin-bottom: -58px;
+}
+.bundle-done .edge-card:nth-child(1) {
+  margin-top: -110px;
+  background: var(--sky);
+}
+.joined-cards section {
+  display: flex;
+  flex-direction: column;
+  padding-top: 44px;
+}
+.joined-cards h1 {
+  line-height: 1.05;
+  letter-spacing: -0.04em;
+  white-space: nowrap;
+}
+.joined-line {
+  margin-top: 14px;
+  color: var(--sky);
+  font-size: 21px;
+  line-height: 1.4;
+  font-weight: 700;
+}
+.joined-date {
+  margin: auto 0 18px;
+  padding-top: 28px;
+  font-size: 22px;
+  line-height: 1.3;
+  font-weight: 900;
+}
+.sun-tick {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}

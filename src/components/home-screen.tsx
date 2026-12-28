@@ -1,9 +1,11 @@
 import type { ReactNode } from "react";
 import { ComingBack } from "./coming-back";
 import { LevelPicker } from "./level-picker";
-import { Tally } from "./memible-art";
+import { SideSun, Tally } from "./memible-art";
 import { VersePreview } from "./verse-words";
-import { agoLabel, suggestedLevel, type Level } from "@/lib/schedule";
+import { agoLabel } from "@/lib/days";
+import { bundleLine, isShortDayToday, levelFor, type Progress } from "@/lib/plan";
+import type { Level } from "@/lib/schedule";
 import type { Verse } from "@/lib/verses";
 
 const sayIt: Record<Level, string> = {
@@ -13,61 +15,108 @@ const sayIt: Record<Level, string> = {
   Memory: "Say it from memory",
 };
 
+/** More cards than this and the rest are counted instead of shown. */
+const MOST_BEHIND = 4;
+
 function saidLabel(times: number): string {
-  if (times === 0) return "New";
   return times === 1 ? "Said once" : `Said ${times} times`;
 }
 
 type Props = {
   nav: ReactNode;
+  progress: Progress;
   front: Verse;
-  behind: Verse[];
-  verses: Verse[];
+  /** The rest of today's cards, the next one first. */
+  others: Verse[];
   today: Date;
   level: Level;
   onLevel: (level: Level) => void;
   onPick: (verse: Verse) => void;
   onStart: () => void;
+  onBundle: (verse: Verse) => void;
 };
 
 export function HomeScreen(props: Props) {
-  const { nav, front, behind, verses, today, level, onLevel, onPick, onStart } = props;
+  const { nav, progress, front, others, today, level } = props;
   // Shrinks a long reference so it stays on one line at any phone width.
   const length = front.reference.length;
   const referenceSize = `min(47px, ${(590 / length).toFixed(1)}px, ${(151 / length).toFixed(1)}vw)`;
+  const welcome = isShortDayToday(progress, today);
+  const count = others.length + 1;
+  // The next card sits right behind the front one, so the last one is at the top.
+  const behind = others.slice(0, MOST_BEHIND).reverse();
+  const more = others.length - behind.length;
+  const line = bundleLine(progress, front);
+  const isNew = front.said === 0 && !front.old;
   return (
-    <div className="home">
+    <div className={`home ${welcome ? "is-welcome" : ""} ${behind.length > 3 ? "is-full" : ""}`}>
       <header className="topbar">
-        <h1>Today’s cards</h1>
+        <h1>{welcome ? "Welcome back" : "Today’s cards"}</h1>
         {nav}
       </header>
+      {welcome && (
+        <div className="welcome-line">
+          <p>
+            Just {count} {count === 1 ? "card" : "cards"} today.
+            <br />
+            The rest can wait.
+          </p>
+          <SideSun />
+        </div>
+      )}
       <section className="card-stack" aria-label="Today’s cards">
+        {more > 0 && <p className="more-cards">{more} more after these</p>}
         {behind.map((verse) => (
-          <button key={verse.id} type="button" className="back-card" onClick={() => onPick(verse)}>
+          <button
+            key={verse.id}
+            type="button"
+            className="back-card"
+            onClick={() => props.onPick(verse)}
+          >
             <span className="due-dot" aria-hidden="true" />
             <span className="back-reference">{verse.reference}</span>
-            <span className="back-ago">{agoLabel(verse.lastSaid, today)}</span>
+            <WhenSaid verse={verse} today={today} />
           </button>
         ))}
         <article className="front-card">
           <div className="card-history">
-            <span className="said-count">
-              {front.said > 0 && <Tally count={front.said} />}
-              {saidLabel(front.said)}
-            </span>
-            {front.said > 0 && <span>{agoLabel(front.lastSaid, today)}</span>}
+            {front.said > 0 ? (
+              <>
+                <span className="said-count">
+                  <Tally count={front.said} />
+                  {saidLabel(front.said)}
+                </span>
+                <span>{agoLabel(front.lastSaid, today)}</span>
+              </>
+            ) : (
+              <span className="new-pill">{isNew ? "New" : "From before"}</span>
+            )}
           </div>
           <div className="card-verse">
             <h2 style={{ fontSize: referenceSize }}>{front.reference}</h2>
+            {line && (
+              <button type="button" className="bundle-line" onClick={() => props.onBundle(front)}>
+                {line}
+              </button>
+            )}
             <VersePreview text={front.text} level={level} />
           </div>
-          <LevelPicker value={level} suggested={suggestedLevel(front.said)} onChange={onLevel} />
-          <button type="button" className="gold-button" onClick={onStart}>
+          <LevelPicker
+            value={level}
+            suggested={levelFor(progress, front, today)}
+            onChange={props.onLevel}
+          />
+          <button type="button" className="gold-button" onClick={props.onStart}>
             {sayIt[level]}
           </button>
         </article>
       </section>
-      <ComingBack verses={verses} today={today} show={3} />
+      <ComingBack verses={progress.verses} today={today} show={3} />
     </div>
   );
+}
+
+function WhenSaid({ verse, today }: { verse: Verse; today: Date }) {
+  if (verse.lastSaid) return <span className="back-ago">{agoLabel(verse.lastSaid, today)}</span>;
+  return <span className="new-pill">{verse.old ? "From before" : "New"}</span>;
 }

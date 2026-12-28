@@ -1,25 +1,90 @@
 import type { ReactNode } from "react";
 import { ComingBack } from "./coming-back";
 import { FullSun } from "./memible-art";
-import { dateLabel } from "@/lib/schedule";
-import { dayKey, type Verse } from "@/lib/verses";
+import { backLabel, dateLabel, dayKey } from "@/lib/days";
+import { bundleOf, nameIn, offeredVerse, type Progress } from "@/lib/plan";
+import { comingVerses } from "@/lib/schedule";
+import type { Verse } from "@/lib/verses";
+import { wordsOf } from "@/lib/words";
 
 /** Rays for a day when nothing was due, so the sun is never bare. */
 const QUIET_DAY = Array.from({ length: 28 }, (_, i) => (i % 2 ? "sun" : "shine"));
 
-export function AllDoneScreen(props: { nav: ReactNode; verses: Verse[]; today: Date }) {
-  const { nav, verses, today } = props;
+type Props = {
+  nav: ReactNode;
+  progress: Progress;
+  today: Date;
+  onStart: (verse: Verse) => void;
+  onLeave: (verse: Verse) => void;
+};
+
+export function AllDoneScreen({ nav, progress, today, onStart, onLeave }: Props) {
   const todayKey = dayKey(today);
-  const said = verses.filter((verse) => verse.lastSaid === todayKey && verse.due > todayKey);
-  const words = said.flatMap((verse) => verse.text.split(" "));
-  const next = verses.map((verse) => verse.due).sort()[0];
+  const said = progress.verses.filter((verse) => verse.lastSaid === todayKey);
+  const words = said.flatMap((verse) => wordsOf(verse.text));
+  const next = comingVerses(progress.verses, today)[0];
+  const offered = offeredVerse(progress, today);
+  const bundle = offered && bundleOf(progress, offered.id);
   return (
-    <div className="all-done">
+    <div className={`all-done ${offered ? "has-next" : ""}`}>
       <header className="topbar">{nav}</header>
       <FullSun words={words.length > 0 ? words : QUIET_DAY} />
       <h1>All done for today</h1>
-      {next && <p className="see-you">See you {dateLabel(next, today)}</p>}
-      <ComingBack verses={verses} today={today} show={4} />
+      {offered ? (
+        <div className="next-verse">
+          <span className="edge-card" aria-hidden="true" />
+          <span className="edge-card" aria-hidden="true" />
+          <span className="edge-card" aria-hidden="true" />
+          <section>
+            <h2>{offered.reference}</h2>
+            <p>Your next verse is open</p>
+            <button type="button" className="gold-button" onClick={() => onStart(offered)}>
+              Start {bundle && !bundle.mixed ? nameIn(bundle, offered.id) : "this verse"}
+            </button>
+            <button type="button" className="panel-link" onClick={() => onLeave(offered)}>
+              Leave it for tomorrow
+            </button>
+          </section>
+        </div>
+      ) : (
+        <>
+          {next && <p className="see-you">See you {dateLabel(next.due, today)}</p>}
+          <ComingBack verses={progress.verses} today={today} show={4} />
+        </>
+      )}
+    </div>
+  );
+}
+
+/** A whole passage is learned, and its verses are now one card. */
+export function BundleDoneScreen(props: {
+  verse: Verse;
+  today: Date;
+  last: boolean;
+  onNext: () => void;
+}) {
+  const { verse, today, last, onNext } = props;
+  const [from = 1, to = from] = (verse.id.split(".")[2] ?? "").split("-").map(Number);
+  const length = verse.reference.length;
+  return (
+    <div className="bundle-done">
+      <FullSun words={QUIET_DAY} />
+      <div className="joined-cards">
+        <span className="edge-card" aria-hidden="true" />
+        <span className="edge-card" aria-hidden="true" />
+        <span className="edge-card" aria-hidden="true" />
+        <span className="edge-card" aria-hidden="true" />
+        <section>
+          <h1 style={{ fontSize: `min(58px, ${(151 / length).toFixed(1)}vw, ${590 / length}px)` }}>
+            {verse.reference}
+          </h1>
+          <p className="joined-line">All {to - from + 1} verses, now one card</p>
+          <p className="joined-date">{backLabel(verse.due, today)}</p>
+          <button type="button" className="panel-next" onClick={onNext}>
+            {last ? "Finish" : "Next card"}
+          </button>
+        </section>
+      </div>
     </div>
   );
 }

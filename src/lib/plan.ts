@@ -1,0 +1,400 @@
+/**
+ * What happens to the verses when one is added, said or removed. Every function takes the
+ * progress and gives back a new one, so an earlier one can be kept for Undo.
+ */
+import { placeOf, rangeLabel, referenceFor, tidyQuotes, type BibleVerse } from "./bible";
+import { dayKey, daysBetween, parseDay, shiftDays } from "./days";
+import {
+  comeBack,
+  dueVerses,
+  easier,
+  isByHeart,
+  isLearning,
+  isWaiting,
+  LEARNED,
+  nextReview,
+  suggestedLevel,
+  type Level,
+  type Review,
+} from "./schedule";
+import type { Bundle, Verse } from "./verses";
+import { wordsOf } from "./words";
+
+export type Progress = {
+  version: 2;
+  verses: Verse[];
+  /** Verses waiting to open, next one first. */
+  queue: string[];
+  bundles: Bundle[];
+  /** Kept so that adding one again picks up where it left off. */
+  removed: Verse[];
+  wordsByDay: Record<string, number>;
+  /** The short first day after a long break. */
+  welcome?: { day: string; ids: string[] };
+  /** Said yes to "Can Memible listen?" */
+  listens?: boolean;
+};
+
+export function newProgress(verses: Verse[] = []): Progress {
+  return { version: 2, verses, queue: [], bundles: [], removed: [], wordsByDay: {} };
+}
+
+/** More than this many days away and the first day back is a short one. */
+const LONG_BREAK = 14;
+const FIRST_DAY_BACK = 3;
+/** The rest come back over about this many days. */
+const SPREAD = 7;
+
+const change = (progress: Progress, id: string, patch: Partial<Verse>): Progress => ({
+  ...progress,
+  verses: progress.verses.map((verse) => (verse.id === id ? { ...verse, ...patch } : verse)),
+});
+
+/* Opening the next verse */
+
+/** The bundle verses being learned. A single verse someone added on its own holds nothing up. */
+function learning(progress: Progress): Verse[] {
+  return progress.verses.filter((verse) => isLearning(verse) && bundleOf(progress, verse.id));
+}
+
+/** Opens the next waiting verse, unless another new one is still being learned. */
+export function openNext(progress: Progress, due: string, offered?: string): Progress {
+  const id = progress.queue[0];
+  if (id === undefined || learning(progress).length > 0) return progress;
+  return {
+    ...change(progress, id, { due, ...(offered ? { offered } : {}) }),
+    queue: progress.queue.slice(1),
+  };
+}
+
+/** The verse that opened today because another one was learned. It can be started early. */
+export function offeredVerse(progress: Progress, today: Date): Verse | undefined {
+  const todayKey = dayKey(today);
+  return progress.verses.find((verse) => verse.offered === todayKey && verse.lastSaid === "");
+}
+
+export function leaveForTomorrow(progress: Progress, id: string): Progress {
+  return change(progress, id, { offered: "" });
+}
+
+/* Adding */
+
+type AddOptions = { name?: string; mixed?: boolean; old?: boolean };
+export type Added = { progress: Progress; count: number; firstId: string | undefined };
+
+/**
+ * The first one joins today's cards. The others wait, ahead of any bundle already started.
+ * Old verses never wait: one comes back each day.
+ */
+export function addVerses(
+  progress: Progress,
+  found: BibleVerse[],
+  today: Date,
+  { name, mixed = false, old = false }: AddOptions = {},
+): Added {
+  const todayKey = dayKey(today);
+  const have = new Set(progress.verses.map((verse) => verse.id));
+  const fresh = found.filter((verse) => !have.has(verse.id));
+  const waiting: string[] = [];
+  const added = fresh.map((verse, i): Verse => {
+    const before = progress.removed.find(
+      (gone) => gone.id === verse.id && gone.version === verse.version,
+    );
+    if (before && before.said > 0) return { ...before, due: todayKey };
+    const blank = { ...verse, said: 0, step: -1, lastSaid: "" };
+    if (old) return { ...blank, old: true, due: dayKey(shiftDays(today, i)) };
+    if (i === 0) return { ...blank, due: todayKey };
+    waiting.push(verse.id);
+    return { ...blank, due: "" };
+  });
+  const isBundle = !old && found.length > 1;
+  const ids = found.map((verse) => verse.id);
+  const bundle: Bundle = {
+    id: `${name ?? "bundle"}-${todayKey}-${progress.bundles.length}`,
+    name: name ?? referenceOf(ids),
+    mixed,
+    verseIds: ids,
+  };
+  return {
+    count: fresh.length,
+    firstId: fresh[0]?.id,
+    progress: {
+      ...progress,
+      verses: [...progress.verses, ...added],
+      queue: [...waiting, ...progress.queue],
+      bundles:
+        isBundle && fresh.length > 0
+          ? [
+              // A verse belongs to one bundle, the newest that has it.
+              ...withoutVerses(progress.bundles, ids),
+              bundle,
+            ]
+          : progress.bundles,
+      removed: progress.removed.filter((gone) => !ids.includes(gone.id)),
+    },
+  };
+}
+
+function withoutVerses(bundles: Bundle[], ids: string[]): Bundle[] {
+  return bundles
+    .map((bundle) => ({
+      ...bundle,
+      verseIds: bundle.verseIds.filter((id) => !ids.includes(id)),
+    }))
+    .filter((bundle) => bundle.verseIds.length > 0);
+}
+
+/** "Psalm 34:1–3" for verses of one chapter, or a plain name for a mix. */
+export function referenceOf(ids: string[]): string {
+  const places = ids.map(placeOf);
+  const first = places[0];
+  if (!first) return "";
+  const together = places.every(
+    (place) => place.book === first.book && place.chapter === first.chapter,
+  );
+  if (!together) return "Your verses";
+  return referenceFor(
+    first.book,
+    first.chapter,
+    places.map((place) => place.verse),
+  );
+}
+
+/** Verses that follow each other can become one card. Anything else stays separate. */
+export function isPassage(ids: string[]): boolean {
+  const places = ids.map(placeOf);
+  return places.every((place, i) => {
+    const last = places[i - 1];
+    return (
+      !last ||
+      (place.book === last.book && place.chapter === last.chapter && place.verse === last.verse + 1)
+    );
+  });
+}
+
+/** About how long a bundle takes: 4 days a verse. */
+export function timeFor(count: number): string {
+  const days = count * 4 + 1;
+  const weeks = Math.round(days / 7);
+  if (weeks > 8) return `about ${Math.round(days / 30)} months`;
+  return `about ${weeks} ${weeks === 1 ? "week" : "weeks"}`;
+}
+
+/* Saying */
+
+function isShortDay(progress: Progress, id: string, today: Date): boolean {
+  return progress.welcome?.day === dayKey(today) && progress.welcome.ids.includes(id);
+}
+
+/** Today's suggestion. After a long break it is one level easier. */
+export function levelFor(progress: Progress, verse: Verse, today: Date): Level {
+  const tried = verse.lastSaid !== "";
+  if (verse.old && !tried) return "Memory";
+  // Three weeks apart means it was known by heart last time, however few days it took.
+  const level = verse.step >= 3 ? "Memory" : suggestedLevel(verse.said);
+  return isShortDay(progress, verse.id, today) ? easier(level) : level;
+}
+
+/** When a verse comes back if it is said now. */
+export function reviewFor(progress: Progress, verse: Verse, missed: boolean, today: Date): Review {
+  const tomorrow = dayKey(shiftDays(today, 1));
+  if (verse.lastSaid === "") {
+    // An old verse that is still there skips ahead three weeks.
+    return verse.old && !missed ? comeBack(3, today) : comeBack(0, today);
+  }
+  if (isShortDay(progress, verse.id, today)) {
+    // After a break it repeats its last wait instead of moving up.
+    if (!missed) return comeBack(verse.step, today);
+    return { step: nextReview(verse, true, today).step, due: tomorrow };
+  }
+  const review = nextReview(verse, missed, today);
+  const early = verse.due > dayKey(today);
+  if (!early) return review;
+  // Said ahead of time: knowing it changes nothing, missing it brings it back sooner.
+  if (!missed) return { step: verse.step, due: verse.due };
+  return { step: review.step, due: review.due < verse.due ? review.due : verse.due };
+}
+
+export type Finished = { progress: Progress; joined?: Verse };
+
+export function finishVerse(
+  progress: Progress,
+  id: string,
+  missed: boolean,
+  today: Date,
+): Finished {
+  const verse = progress.verses.find((one) => one.id === id);
+  if (!verse) return { progress };
+  const todayKey = dayKey(today);
+  const said = verse.lastSaid === todayKey ? verse.said : verse.said + 1;
+  const words = wordsOf(verse.text).length;
+  let next = change(progress, id, {
+    ...reviewFor(progress, verse, missed, today),
+    said,
+    lastSaid: todayKey,
+    offered: "",
+  });
+  next = {
+    ...next,
+    // One that was still waiting its turn has just been started.
+    queue: next.queue.filter((one) => one !== id),
+    wordsByDay: { ...next.wordsByDay, [todayKey]: (next.wordsByDay[todayKey] ?? 0) + words },
+  };
+  const joined = said >= LEARNED ? join(next, id, today) : undefined;
+  if (joined) next = joined.progress;
+  const learned = verse.said < LEARNED && said >= LEARNED;
+  if (learned) next = openNext(next, dayKey(shiftDays(today, 1)), todayKey);
+  return joined ? { progress: next, joined: joined.verse } : { progress: next };
+}
+
+/** Once every verse of a passage is learned, they become one card. */
+function join(progress: Progress, id: string, today: Date) {
+  const bundle = bundleOf(progress, id);
+  if (!bundle || bundle.mixed || bundle.verseIds.length < 2) return undefined;
+  const verses = bundle.verseIds.flatMap(
+    (one) => progress.verses.find((verse) => verse.id === one) ?? [],
+  );
+  if (verses.length < bundle.verseIds.length) return undefined;
+  if (!verses.every((verse) => verse.said >= LEARNED && !isWaiting(verse))) return undefined;
+  if (!isPassage(bundle.verseIds)) return undefined;
+  const first = placeOf(bundle.verseIds[0] ?? "");
+  const numbers = bundle.verseIds.map((one) => placeOf(one).verse);
+  const one: Verse = {
+    id: `${first.book}.${first.chapter}.${rangeLabel(numbers).replace("–", "-")}`,
+    // "Psalm 100" when the bundle was named that, "Psalm 34:1–3" otherwise.
+    reference: /^[1-3]?[A-Za-z ]+ \d+$/.test(bundle.name)
+      ? bundle.name
+      : referenceOf(bundle.verseIds),
+    text: tidyQuotes(verses.map((verse) => verse.text).join(" ")),
+    version: verses[0]?.version ?? "BSB",
+    said: LEARNED,
+    ...comeBack(2, today),
+    lastSaid: dayKey(today),
+  };
+  return {
+    verse: one,
+    progress: {
+      ...progress,
+      verses: [...progress.verses.filter((verse) => !bundle.verseIds.includes(verse.id)), one],
+      bundles: progress.bundles.filter((other) => other.id !== bundle.id),
+    },
+  };
+}
+
+/* Removing and changing */
+
+export function removeVerse(progress: Progress, id: string): Progress {
+  const verse = progress.verses.find((one) => one.id === id);
+  if (!verse) return progress;
+  const { offered: _offered, ...kept } = verse;
+  const next: Progress = {
+    ...progress,
+    verses: progress.verses.filter((one) => one.id !== id),
+    queue: progress.queue.filter((one) => one !== id),
+    bundles: withoutVerses(progress.bundles, [id]),
+    removed: [
+      ...progress.removed.filter((gone) => gone.id !== id),
+      ...(verse.said > 0 ? [kept] : []),
+    ],
+  };
+  // If it was the one being learned, the next one takes its day.
+  return isLearning(verse) ? openNext(next, verse.due) : next;
+}
+
+/** New words mean learning it again, starting tomorrow. */
+export function changeWords(progress: Progress, words: BibleVerse, today: Date): Progress {
+  return change(progress, words.id, {
+    text: words.text,
+    version: words.version,
+    said: 0,
+    step: -1,
+    lastSaid: "",
+    old: false,
+    due: dayKey(shiftDays(today, 1)),
+  });
+}
+
+/* Bundles */
+
+export function bundleOf(progress: Progress, id: string): Bundle | undefined {
+  return progress.bundles.find((bundle) => bundle.verseIds.includes(id));
+}
+
+/** How a bundle verse is named: "verse 4" in a passage, "John 14:27" in a mix. */
+export function nameIn(bundle: Pick<Bundle, "mixed">, id: string): string {
+  const { book, chapter, verse } = placeOf(id);
+  return bundle.mixed ? referenceFor(book, chapter, [verse]) : `verse ${verse}`;
+}
+
+/** What opens once this verse is learned, if anything does. */
+export function opensAfter(progress: Progress, id: string): string | undefined {
+  const next = progress.queue[0];
+  const others = learning(progress).filter((verse) => verse.id !== id);
+  if (next === undefined || others.length > 0) return undefined;
+  const mine = bundleOf(progress, id);
+  return mine && mine === bundleOf(progress, next)
+    ? nameIn(mine, next)
+    : nameIn({ mixed: true }, next);
+}
+
+/** "Day 2 of 3, then verse 4 opens", for the card on home. */
+export function bundleLine(progress: Progress, verse: Verse): string | undefined {
+  if (!isLearning(verse) || !bundleOf(progress, verse.id)) return undefined;
+  const next = opensAfter(progress, verse.id);
+  return `Day ${verse.said + 1} of ${LEARNED}${next ? `, then ${next} opens` : ""}`;
+}
+
+/* A new day */
+
+/** Run whenever the app opens or the day changes. */
+export function startDay(progress: Progress, today: Date): Progress {
+  return shortDay(openNext(progress, dayKey(today)), today);
+}
+
+/** After a long break: three cards today, starting with a well-known one, the rest spread out. */
+function shortDay(progress: Progress, today: Date): Progress {
+  const todayKey = dayKey(today);
+  if (progress.welcome?.day === todayKey) return progress;
+  const last = progress.verses.reduce(
+    (day, verse) => (verse.lastSaid > day ? verse.lastSaid : day),
+    "",
+  );
+  if (!last || daysBetween(today, parseDay(last)) <= LONG_BREAK) return progress;
+  const cards = dueVerses(progress.verses, today);
+  const due = cards.filter((verse) => verse.lastSaid !== "");
+  if (due.length === 0) return progress;
+  // Known best first, but a yearly verse can wait: the shakier ones need it more.
+  const known = [...due].sort((a, b) => b.said - a.said || b.step - a.step);
+  const easy = known.find((verse) => !isByHeart(verse)) ?? known[0];
+  const rest = known.filter((verse) => verse !== easy).reverse();
+  const first = rest.slice(0, FIRST_DAY_BACK - 1).reverse();
+  const later = [
+    ...rest.slice(FIRST_DAY_BACK - 1),
+    ...cards.filter((verse) => verse.lastSaid === ""), // New ones wait until last.
+  ];
+  const aDay = Math.max(1, Math.ceil(later.length / SPREAD));
+  const moved = new Map(
+    later.map((verse, i) => [verse.id, dayKey(shiftDays(today, 1 + Math.floor(i / aDay)))]),
+  );
+  return {
+    ...progress,
+    verses: progress.verses.map((verse) => {
+      const due = moved.get(verse.id);
+      return due ? { ...verse, due } : verse;
+    }),
+    welcome: { day: todayKey, ids: [easy, ...first].flatMap((verse) => verse?.id ?? []) },
+  };
+}
+
+/** Today's cards in the order they are said. */
+export function todaysCards(progress: Progress, today: Date): Verse[] {
+  const due = dueVerses(progress.verses, today);
+  if (progress.welcome?.day !== dayKey(today)) return due;
+  const order = progress.welcome.ids;
+  const at = (verse: Verse) => (order.includes(verse.id) ? order.indexOf(verse.id) : order.length);
+  return [...due].sort((a, b) => at(a) - at(b));
+}
+
+export function isShortDayToday(progress: Progress, today: Date): boolean {
+  return progress.welcome?.day === dayKey(today);
+}

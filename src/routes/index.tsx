@@ -1,27 +1,91 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
-import { useEffect, useReducer, useState } from "react";
-import { AllDoneScreen } from "@/components/all-done-screen";
+import { useEffect, useState } from "react";
+import { AddScreen, type Picked } from "@/components/add-screen";
+import { AllDoneScreen, BundleDoneScreen } from "@/components/all-done-screen";
+import { AskScreen, IdeaScreen } from "@/components/ask-screen";
+import { BundlePreview, BundleProgress } from "@/components/bundle-screen";
 import { HomeScreen } from "@/components/home-screen";
 import { Splash } from "@/components/memible-art";
+import { MyVersesScreen } from "@/components/my-verses-screen";
 import { PracticeScreen } from "@/components/practice-screen";
-import { loadProgress, saveProgress, type Progress } from "@/lib/progress";
-import { dueVerses, levels, nextReview, suggestedLevel, type Level } from "@/lib/schedule";
-import { dayKey, shiftDays } from "@/lib/verses";
+import { Toast, type Notice } from "@/components/toast";
+import { FirstVerseScreen, OldVersesScreen, WelcomeScreen } from "@/components/welcome-screens";
+import { useProgress } from "@/hooks/use-progress";
+import type { BibleVerse } from "@/lib/bible";
+import { canListen } from "@/lib/listener";
+import {
+  addVerses,
+  bundleOf,
+  finishVerse,
+  leaveForTomorrow,
+  levelFor,
+  removeVerse,
+  reviewFor,
+  todaysCards,
+  type Progress,
+} from "@/lib/plan";
+import type { Way } from "@/lib/practice";
+import type { Testing } from "@/lib/progress";
+import { levels, type Level } from "@/lib/schedule";
+import type { Verse } from "@/lib/verses";
 
-type Search = { days?: number; view?: string; card?: string; level?: string };
+const views = [
+  "home",
+  "practice",
+  "joined",
+  "add",
+  "ask",
+  "idea",
+  "bundle",
+  "mine",
+  "first",
+  "old",
+  "find",
+] as const;
+type View = (typeof views)[number];
+
+type Search = {
+  view?: View;
+  /** The verse the screen is about. */
+  card?: string;
+  level?: Level;
+  /** A ready-made bundle, before it is added. */
+  bundle?: string;
+  topic?: string;
+  /** For testing: see lib/progress.ts. */
+  days?: number;
+  demo?: 1;
+  fresh?: 1;
+};
+
+const text = (value: unknown) => (typeof value === "string" && value ? value : undefined);
+const isOn = (value: unknown) => value === 1 || value === "1" || value === true;
+
+function readSearch(raw: Record<string, unknown>): Search {
+  const search: Search = {};
+  const view = views.find((name) => name === raw["view"]);
+  const level = levels.find((name) => name === raw["level"]);
+  const card = text(raw["card"]);
+  const bundle = text(raw["bundle"]);
+  const topic = text(raw["topic"]);
+  const days = raw["days"] === undefined || raw["days"] === "" ? NaN : Number(raw["days"]);
+  if (view) search.view = view;
+  if (card) search.card = card;
+  if (level) search.level = level;
+  if (bundle) search.bundle = bundle;
+  if (topic) search.topic = topic;
+  if (Number.isFinite(days)) search.days = Math.trunc(days);
+  if (isOn(raw["demo"])) search.demo = 1;
+  if (isOn(raw["fresh"])) search.fresh = 1;
+  return search;
+}
+
 export const Route = createFileRoute("/")({
-  validateSearch: (raw: Record<string, unknown>): Search => ({
-    ...(Number.isFinite(Number(raw["days"])) && raw["days"] !== undefined
-      ? { days: Math.trunc(Number(raw["days"])) }
-      : {}),
-    ...(typeof raw["view"] === "string" ? { view: raw["view"] } : {}),
-    ...(typeof raw["card"] === "string" ? { card: raw["card"] } : {}),
-    ...(typeof raw["level"] === "string" ? { level: raw["level"] } : {}),
-  }),
+  validateSearch: readSearch,
   head: () => ({
     meta: [
-      { title: "Memible — Today’s cards" },
+      { title: "Memible" },
       {
         name: "description",
         content:
@@ -35,43 +99,40 @@ export const Route = createFileRoute("/")({
   }),
   component: Index,
 });
-const LONGEST_JUMP = 36500;
 
+/** The cards being said in one sitting. */
+type Session = { ids: string[]; index: number };
+
+/** Decides which screen shows, and saves what happens on it. */
 function Index() {
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
-  const testing = search.days !== undefined;
-  const [progress, setProgress] = useState<Progress | null>(null);
+  const { history } = useRouter();
+  const testing: Testing = search.demo
+    ? "demo"
+    : search.fresh
+      ? "fresh"
+      : search.days !== undefined
+        ? "copy"
+        : undefined;
+  const { progress, today, save } = useProgress(testing, search.days ?? 0);
   const [splash, setSplash] = useState(true);
-  const [checked, setChecked] = useState(false);
-  const [missed, setMissed] = useState(false);
-  const [session, setSession] = useState<{ ids: string[]; index: number } | null>(null);
-  const [toast, setToast] = useState("");
-  const [, checkDay] = useReducer((n: number) => n + 1, 0);
-  const jump = Math.max(-LONGEST_JUMP, Math.min(LONGEST_JUMP, search.days ?? 0));
-  const today = shiftDays(new Date(), jump);
-  const todayKey = dayKey(today);
+  const [session, setSession] = useState<Session | null>(null);
+  const [way, setWay] = useState<Way>("say");
+  const [notice, setNotice] = useState<Notice | null>(null);
+  const [old, setOld] = useState<{ found: BibleVerse[]; picks: string[] }>({
+    found: [],
+    picks: [],
+  });
 
-  useEffect(() => {
-    const data = loadProgress(new Date(), testing);
-    setProgress(data);
-    saveProgress(data, testing);
-  }, [testing]);
   useEffect(() => {
     if (!splash) return;
     const timer = setTimeout(() => setSplash(false), 2000);
     return () => clearTimeout(timer);
   }, [splash]);
   useEffect(() => {
-    if (!toast) return;
-    const timer = setTimeout(() => setToast(""), 2600);
-    return () => clearTimeout(timer);
-  }, [toast]);
-  useEffect(() => {
-    // Phones keep the app open overnight, so look at the date again when it comes back.
-    document.addEventListener("visibilitychange", checkDay);
-    return () => document.removeEventListener("visibilitychange", checkDay);
-  }, []);
+    window.scrollTo(0, 0);
+  }, [search.view, splash]);
 
   if (splash || !progress) {
     return (
@@ -81,122 +142,293 @@ function Index() {
     );
   }
 
-  const changeSearch = (patch: Search) =>
-    navigate({ to: "/", search: (prev) => ({ ...prev, ...patch }), replace: true });
-  const comingSoon = () => setToast("Coming soon");
-  const uncheck = () => {
-    setChecked(false);
-    setMissed(false);
-  };
-  const due = dueVerses(progress.verses, today);
-  const front = due.find((verse) => verse.id === search.card) ?? due[0];
-  const level: Level =
-    levels.find((name) => name === search.level) ?? suggestedLevel(front?.said ?? 0);
+  /* Moving between screens */
 
-  const start = () => {
-    if (!front) return;
-    const others = due.filter((verse) => verse.id !== front.id);
-    setSession({ ids: [front, ...others].map((verse) => verse.id), index: 0 });
-    uncheck();
-    changeSearch({ view: "practice", card: front.id, level });
-  };
-
-  const finishCard = () => {
-    if (!front) return;
-    const review = nextReview(front, missed, today);
-    const count = front.text.split(" ").length;
-    const updated: Progress = {
-      ...progress,
-      verses: progress.verses.map((verse) =>
-        verse.id === front.id
-          ? { ...verse, ...review, said: verse.said + 1, lastSaid: todayKey }
-          : verse,
-      ),
-      wordsByDay: {
-        ...progress.wordsByDay,
-        [todayKey]: (progress.wordsByDay[todayKey] ?? 0) + count,
+  type Place = Omit<Search, "days" | "demo" | "fresh">;
+  const move = (place: Place, replace: boolean) => {
+    const { days, demo, fresh } = search;
+    void navigate({
+      to: "/",
+      search: {
+        ...place,
+        ...(days !== undefined ? { days } : {}),
+        ...(demo ? { demo } : {}),
+        ...(fresh ? { fresh } : {}),
       },
-    };
-    setProgress(updated);
-    if (!saveProgress(updated, testing)) setToast("Progress cannot be saved on this device");
-    const remaining = dueVerses(updated.verses, today);
-    const nextId = session?.ids[session.index + 1];
-    const next = remaining.find((verse) => verse.id === nextId) ?? remaining[0];
-    uncheck();
-    if (next) {
-      setSession(
-        session
-          ? { ...session, index: session.index + 1 }
-          : { ids: remaining.map((verse) => verse.id), index: 0 },
-      );
-      changeSearch({ view: "practice", card: next.id, level: suggestedLevel(next.said) });
-    } else {
-      setSession(null);
-      changeSearch({ view: "home", card: "", level: "" });
-    }
+      replace,
+    });
+  };
+  const open = (place: Place) => {
+    setNotice(null); // Whatever it said belongs to the screen before.
+    move(place, false);
+  };
+  const swap = (place: Place) => move(place, true);
+  const back = () => (history.canGoBack() ? history.back() : swap({}));
+
+  /* Saving */
+
+  const keep = (next: Progress, told?: Notice) => {
+    const saved = save(next);
+    setNotice(saved ? (told ?? null) : { text: "Progress can’t be saved on this device" });
+  };
+  const keepWithUndo = (next: Progress, line: string) => {
+    keep(next, {
+      text: line,
+      undo: () => keep(progress),
+    });
   };
 
+  const isNew = progress.verses.length === 0;
+  const cards = todaysCards(progress, today);
+  const front = cards.find((verse) => verse.id === search.card) ?? cards[0];
+  const named = progress.verses.find((verse) => verse.id === search.card);
+  const levelOf = (verse: Verse): Level =>
+    (verse.id === search.card ? search.level : undefined) ?? levelFor(progress, verse, today);
+
+  /* Saying cards */
+
+  const say = (ids: string[], level?: Level, replace = false) => {
+    const first = ids[0];
+    if (first === undefined) return;
+    setNotice(null);
+    setSession({ ids, index: 0 });
+    move({ view: "practice", card: first, ...(level ? { level } : {}) }, replace);
+  };
+  /** The next card of this sitting, or back to where it was started from. */
+  const sayNext = (after: Progress) => {
+    const rest = session?.ids.slice(session.index + 1) ?? [];
+    const next = rest.findIndex((id) => after.verses.some((verse) => verse.id === id));
+    if (session && next >= 0) {
+      setSession({ ...session, index: session.index + 1 + next });
+      swap({ view: "practice", card: rest[next] ?? "" });
+      return;
+    }
+    setSession(null);
+    back();
+  };
+  const finishCard = (verse: Verse, missed: boolean) => {
+    const { progress: next, joined } = finishVerse(progress, verse.id, missed, today);
+    keep(next);
+    // Asks the browser not to clear the verses when it is short of space.
+    void navigator.storage?.persist?.().catch(() => undefined);
+    if (joined) swap({ view: "joined", card: joined.id });
+    else sayNext(next);
+  };
+
+  /* Adding and removing */
+
+  const add = ({ verses, name, mixed }: Picked, isOld = false) => {
+    const added = addVerses(progress, verses, today, { name, mixed, old: isOld });
+    if (added.count === 0) {
+      setNotice({
+        text: verses.length === 1 ? "You already have this verse" : "You already have these",
+      });
+      return;
+    }
+    setOld({ found: [], picks: [] });
+    // Someone with no cards yet starts right away.
+    if (isNew && added.firstId) {
+      keep(added.progress);
+      say([added.firstId], undefined, true);
+      return;
+    }
+    const line =
+      added.count === 1
+        ? `${verses.find(({ id }) => id === added.firstId)?.reference ?? "Verse"} added`
+        : `${added.count} verses added`;
+    keepWithUndo(added.progress, line);
+    swap({});
+  };
+  const remove = (verse: Verse) =>
+    keepWithUndo(removeVerse(progress, verse.id), `${verse.reference} removed`);
+
+  const verb = isNew ? "Start" : "Add";
   const nav = (
     <div className="nav-actions">
-      <button type="button" className="my-verses" onClick={comingSoon}>
+      <button type="button" className="my-verses" onClick={() => open({ view: "mine" })}>
         My verses
       </button>
-      <button type="button" className="add" onClick={comingSoon} aria-label="Add a verse">
+      <button
+        type="button"
+        className="add"
+        onClick={() => open({ view: "add" })}
+        aria-label="Add verses"
+      >
         <Plus size={24} strokeWidth={2.8} />
       </button>
     </div>
   );
 
-  let screen;
-  if (!front) {
-    screen = <AllDoneScreen nav={nav} verses={progress.verses} today={today} />;
-  } else if (search.view === "practice") {
-    screen = (
-      <PracticeScreen
-        key={front.id}
-        verse={front}
-        today={today}
-        level={level}
-        checked={checked}
-        missed={missed}
-        position={(session?.index ?? 0) + 1}
-        total={session?.ids.length ?? due.length}
-        left={due.length - 1}
-        onLevel={(next) => changeSearch({ level: next })}
-        onShow={() => setChecked(true)}
-        onMissed={() => setMissed(!missed)}
-        onNext={finishCard}
-        onClose={() => {
-          uncheck();
-          changeSearch({ view: "home" });
-        }}
-        onType={comingSoon}
-      />
-    );
-  } else {
-    screen = (
+  const home = () => {
+    if (isNew) {
+      return (
+        <WelcomeScreen
+          onFirst={() => open({ view: "first" })}
+          onOld={() => open({ view: "old" })}
+        />
+      );
+    }
+    if (!front) {
+      return (
+        <AllDoneScreen
+          nav={nav}
+          progress={progress}
+          today={today}
+          onStart={(verse) => say([verse.id])}
+          onLeave={(verse) => keep(leaveForTomorrow(progress, verse.id))}
+        />
+      );
+    }
+    const others = cards.filter((verse) => verse.id !== front.id);
+    return (
       <HomeScreen
         nav={nav}
+        progress={progress}
         front={front}
-        behind={due.filter((verse) => verse.id !== front.id).reverse()}
-        verses={progress.verses}
+        others={others}
         today={today}
-        level={level}
-        onLevel={(next) => changeSearch({ level: next })}
-        onPick={(verse) => changeSearch({ card: verse.id, level: suggestedLevel(verse.said) })}
-        onStart={start}
+        level={levelOf(front)}
+        onLevel={(level) => swap({ card: front.id, level })}
+        onPick={(verse) => swap({ card: verse.id })}
+        onStart={() =>
+          say(
+            [front, ...others].map(({ id }) => id),
+            levelOf(front),
+          )
+        }
+        onBundle={(verse) => open({ view: "bundle", card: verse.id })}
       />
     );
-  }
+  };
+
+  const screen = () => {
+    switch (search.view) {
+      case "practice": {
+        if (!named) return isNew ? home() : null;
+        const inSession = session?.ids[session.index] === named.id;
+        const total = inSession ? session.ids.length : 1;
+        const index = inSession ? session.index : 0;
+        return (
+          <PracticeScreen
+            key={`${named.id} ${index}`}
+            verse={named}
+            today={today}
+            level={levelOf(named)}
+            suggested={levelFor(progress, named, today)}
+            way={way === "say" && !canListen() ? "check" : way}
+            listens={progress.listens === true}
+            position={index + 1}
+            total={total}
+            left={total - index - 1}
+            review={(missed) => reviewFor(progress, named, missed, today)}
+            onListens={() => keep({ ...progress, listens: true })}
+            onWay={setWay}
+            onNotice={(line) => setNotice({ text: line })}
+            onNext={(missed) => finishCard(named, missed)}
+            onClose={back}
+          />
+        );
+      }
+
+      case "joined":
+        if (!named) return home();
+        return (
+          <BundleDoneScreen
+            verse={named}
+            today={today}
+            last={!session || session.index + 1 >= session.ids.length}
+            onNext={() => sayNext(progress)}
+          />
+        );
+
+      case "add":
+      case "find":
+        return (
+          <AddScreen
+            key={search.view}
+            verb={search.view === "find" ? "Add" : verb}
+            onlyVerses={search.view === "find"}
+            onPick={(picked) => {
+              if (search.view === "add") {
+                add(picked);
+                return;
+              }
+              const ids = picked.verses.map(({ id }) => id);
+              setOld({
+                found: [...picked.verses, ...old.found.filter(({ id }) => !ids.includes(id))],
+                picks: [...new Set([...old.picks, ...ids])],
+              });
+              back();
+            }}
+            onBundle={(id) => open({ view: "bundle", bundle: id })}
+            onAsk={() => open({ view: "ask" })}
+            onClose={back}
+          />
+        );
+
+      case "ask":
+        return <AskScreen onTopic={(id) => open({ view: "idea", topic: id })} onClose={back} />;
+
+      case "idea":
+        return <IdeaScreen topicId={search.topic ?? ""} verb={verb} onPick={add} onClose={back} />;
+
+      case "bundle":
+        if (search.bundle) {
+          return <BundlePreview bundleId={search.bundle} verb={verb} onAdd={add} onClose={back} />;
+        }
+        if (!named || !bundleOf(progress, named.id)) return home();
+        return (
+          <BundleProgress
+            progress={progress}
+            verse={named}
+            today={today}
+            onSay={(verse) => say([verse.id])}
+            onClose={back}
+          />
+        );
+
+      case "mine":
+        return (
+          <MyVersesScreen
+            progress={progress}
+            today={today}
+            onSay={(verse) => say([verse.id])}
+            onRemove={remove}
+            onClose={back}
+          />
+        );
+
+      case "first":
+        if (!isNew) return home();
+        return (
+          <FirstVerseScreen
+            onPick={(verse) => add({ verses: [verse], name: verse.reference, mixed: false })}
+            onFind={() => open({ view: "add" })}
+            onClose={back}
+          />
+        );
+
+      case "old":
+        return (
+          <OldVersesScreen
+            found={old.found}
+            picks={old.picks}
+            onPicks={(picks) => setOld({ ...old, picks })}
+            onFind={() => open({ view: "find" })}
+            onPick={(picked) => add(picked, true)}
+            onClose={back}
+          />
+        );
+
+      default:
+        return home();
+    }
+  };
 
   return (
     <main className="phone">
-      {screen}
-      {toast && (
-        <div role="status" className="toast">
-          {toast}
-        </div>
-      )}
+      {screen()}
+      {notice && <Toast notice={notice} onDone={() => setNotice(null)} />}
     </main>
   );
 }

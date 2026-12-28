@@ -1,0 +1,210 @@
+import { Fragment, type ReactNode } from "react";
+import type { Picked } from "./add-screen";
+import { NoInternet, ScreenTop } from "./ui-kit";
+import { useVerses } from "@/hooks/use-bible";
+import { placeOf, type BibleVerse } from "@/lib/bible";
+import { backLabel, capitalize, dateLabel, dayKey } from "@/lib/days";
+import { readyBundles } from "@/lib/picks";
+import {
+  bundleOf,
+  levelFor,
+  nameIn,
+  offeredVerse,
+  opensAfter,
+  timeFor,
+  type Progress,
+} from "@/lib/plan";
+import { isLearning, isWaiting, LEARNED } from "@/lib/schedule";
+import type { Bundle, Verse } from "@/lib/verses";
+import { hiddenWords, openingLetters, splitWord, wordsOf } from "@/lib/words";
+
+type Named = Pick<Bundle, "name" | "mixed">;
+
+/** What's inside a bundle, before it is added. */
+export function BundlePreview(props: {
+  bundleId: string;
+  verb: "Add" | "Start";
+  onAdd: (picked: Picked) => void;
+  onClose: () => void;
+}) {
+  const { verb, onAdd, onClose } = props;
+  const bundle = readyBundles.find(({ id }) => id === props.bundleId) ?? readyBundles[0];
+  const { verses, failed, retry } = useVerses(bundle?.verseIds ?? []);
+  if (!bundle) return null;
+  const [first, second] = verses;
+  if (!first) {
+    return (
+      <div className="bundle-screen">
+        <ScreenTop title={bundle.name} closeLabel="Back" onClose={onClose} />
+        {failed && <NoInternet onRetry={retry} />}
+      </div>
+    );
+  }
+  return (
+    <div className="bundle-screen">
+      <ScreenTop
+        title={bundle.name}
+        sub={`${verses.length} verses, ${timeFor(verses.length)}`}
+        closeLabel="Back"
+        onClose={onClose}
+      />
+      <ol className="bundle-cards">
+        <NowCard
+          title={capitalize(nameIn(bundle, first.id))}
+          days={0}
+          text={first.text}
+          rule={second ? `Say it on ${LEARNED} days and ${nameIn(bundle, second.id)} opens.` : ""}
+          button={
+            <button
+              type="button"
+              className="gold-button"
+              onClick={() => onAdd({ verses, name: bundle.name, mixed: bundle.mixed })}
+            >
+              {verb === "Start"
+                ? `Start with ${nameIn(bundle, first.id)}`
+                : `Add these ${verses.length} verses`}
+            </button>
+          }
+        />
+        {verses.slice(1).map((verse, i) => (
+          <Row key={verse.id} bundle={bundle} verse={verse} side={i === 0 ? "Next" : ""} />
+        ))}
+      </ol>
+    </div>
+  );
+}
+
+/** A bundle part way: learned verses, the one being learned, then the ones waiting. */
+export function BundleProgress(props: {
+  progress: Progress;
+  verse: Verse;
+  today: Date;
+  onSay: (verse: Verse) => void;
+  onClose: () => void;
+}) {
+  const { progress, today } = props;
+  const bundle = bundleOf(progress, props.verse.id);
+  if (!bundle) return null;
+  const verses = bundle.verseIds.flatMap(
+    (id) => progress.verses.find((verse) => verse.id === id) ?? [],
+  );
+  const now = verses.find(isLearning) ?? verses.find(isWaiting);
+  const learned = verses.filter((verse) => !isWaiting(verse) && !isLearning(verse));
+  const later = verses.filter((verse) => verse !== now && !learned.includes(verse));
+  const next = now && opensAfter(progress, now.id);
+  // One that opened today can be started today, or left for tomorrow.
+  const ready =
+    now &&
+    !isWaiting(now) &&
+    (now.due <= dayKey(today) || now.id === offeredVerse(progress, today)?.id);
+  return (
+    <div className="bundle-screen">
+      <ScreenTop
+        title={bundle.name}
+        sub={
+          learned.length > 0
+            ? `${learned.length} of ${verses.length} verses learned`
+            : `${verses.length} verses, ${timeFor(verses.length)}`
+        }
+        closeLabel="Back"
+        onClose={props.onClose}
+      />
+      <ol className="bundle-cards">
+        {learned.map((verse) => (
+          <Row
+            key={verse.id}
+            bundle={bundle}
+            verse={verse}
+            side={`Back ${dateLabel(verse.due, today)}`}
+            learned
+          />
+        ))}
+        {now && (
+          <NowCard
+            title={capitalize(nameIn(bundle, now.id))}
+            days={now.said}
+            text={now.text}
+            covered={hiddenWords(wordsOf(now.text), levelFor(progress, now, today))}
+            rule={
+              isWaiting(now)
+                ? "Opens once your other new verse is learned."
+                : ready
+                  ? `Day ${now.said + 1} of ${LEARNED}.${next ? ` Then ${next} opens.` : ""}`
+                  : now.said === 0
+                    ? `Starts ${dateLabel(now.due, today)}.`
+                    : `Day ${now.said} of ${LEARNED} is done. ${backLabel(now.due, today)}.`
+            }
+            button={
+              ready && (
+                <button type="button" className="gold-button" onClick={() => props.onSay(now)}>
+                  Say {bundle.mixed ? "this verse" : nameIn(bundle, now.id)}
+                </button>
+              )
+            }
+          />
+        )}
+        {later.map((verse, i) => (
+          <Row key={verse.id} bundle={bundle} verse={verse} side={i === 0 ? "Next" : ""} />
+        ))}
+      </ol>
+    </div>
+  );
+}
+
+function Row(props: { bundle: Named; verse: BibleVerse | Verse; side: string; learned?: boolean }) {
+  const { bundle, verse, side, learned = false } = props;
+  return (
+    <li className={`bundle-row ${learned ? "is-learned" : ""}`}>
+      {bundle.mixed ? (
+        <span>{verse.reference}</span>
+      ) : (
+        <>
+          <span>{placeOf(verse.id).verse}</span>
+          <span>{openingLetters(verse.text, 17)}</span>
+        </>
+      )}
+      <span className="bundle-side">{side}</span>
+    </li>
+  );
+}
+
+function NowCard(props: {
+  title: string;
+  days: number;
+  text: string;
+  covered?: Set<number>;
+  rule: string;
+  button: ReactNode;
+}) {
+  const { title, days, text, covered, rule, button } = props;
+  const words = wordsOf(text);
+  const size = text.length < 60 ? "is-short" : text.length < 90 ? "" : "is-long";
+  return (
+    <li className="now-card" aria-current="step">
+      <div className="now-top">
+        <span>{title}</span>
+        <span className="days" role="img" aria-label={`${days} of ${LEARNED} days done`}>
+          {Array.from({ length: LEARNED }, (_, i) => (
+            <i key={i} className={i < days ? "is-done" : i === days ? "is-next" : ""} />
+          ))}
+        </span>
+      </div>
+      <p className={`now-text ${size}`}>
+        {words.map((word, i) => {
+          const { first, rest, end } = splitWord(word);
+          if (!covered?.has(i)) return <Fragment key={i}>{word} </Fragment>;
+          return (
+            <Fragment key={i}>
+              <span className="now-bar" style={{ width: `${(first + rest).length * 0.44}em` }}>
+                <span className="sr-only">blank</span>
+              </span>
+              {end}{" "}
+            </Fragment>
+          );
+        })}
+      </p>
+      <p className="now-rule">{rule}</p>
+      {button}
+    </li>
+  );
+}

@@ -1,0 +1,328 @@
+/** Saying one verse, step by step. No browser here, so every path can be tested. */
+import { matchSpeech } from "./match";
+import { levels, type Level } from "./schedule";
+import { bareWord, hiddenWords, plainWord, wordsOf } from "./words";
+
+export type Phase =
+  | "ready" // Waiting for a tap on the sun
+  | "asking" // "Can Memible listen?"
+  | "listening"
+  | "hearing" // The verse is being read to them
+  | "typing"
+  | "checking" // They say it, then look at the words themselves
+  | "blocked" // The microphone is off
+  | "slip" // A word came out differently
+  | "done";
+
+/** How they last chose to say it. The next card starts the same way. */
+export type Way = "say" | "type" | "check";
+export type Slip = { at: number; heard: string };
+
+export type Practice = {
+  words: string[];
+  level: Level;
+  suggested: Level;
+  phase: Phase;
+  /** Words done so far. */
+  said: number;
+  /** Something has been said or typed, so the level stays put. */
+  begun: boolean;
+  /** Words they were shown or had to fix. */
+  helped: number[];
+  /** Said some of it with more help than suggested. */
+  eased: boolean;
+  /** Their own answer, when it differs from what Memible worked out. */
+  missed: boolean | undefined;
+  slips: Slip[];
+  /** The words being said again after a slip. */
+  fixing: number[] | undefined;
+  fixed: boolean;
+  /** Sound but no words, or no words for a while. */
+  trouble: "loud" | "quiet" | undefined;
+  typed: string;
+  wrong: boolean;
+  /** Words read aloud so far, and whether it was heard to the end. */
+  played: number;
+  heard: boolean;
+  slow: boolean;
+  /** They judged it themselves. */
+  judged: boolean;
+};
+
+export type Action =
+  | { type: "level"; level: Level }
+  | { type: "ask" }
+  | { type: "listen" }
+  | { type: "pause" }
+  | { type: "heard"; text: string }
+  | { type: "finished"; text: string }
+  | { type: "trouble"; trouble: Practice["trouble"] }
+  | { type: "blocked" }
+  | { type: "type" }
+  | { type: "typed"; text: string }
+  | { type: "submit" }
+  | { type: "say" }
+  | { type: "check" }
+  | { type: "show" }
+  | { type: "hint" }
+  | { type: "play"; from: number; slow: boolean }
+  | { type: "played"; count: number }
+  | { type: "stopPlaying"; toEnd: boolean }
+  | { type: "fix" }
+  | { type: "wasRight" }
+  | { type: "flip" };
+
+export function startPractice(text: string, level: Level, suggested: Level, way: Way): Practice {
+  const blank: Practice = {
+    words: wordsOf(text),
+    level,
+    suggested,
+    phase: way === "check" ? "checking" : "ready",
+    said: 0,
+    begun: false,
+    helped: [],
+    eased: false,
+    missed: undefined,
+    slips: [],
+    fixing: undefined,
+    fixed: false,
+    trouble: undefined,
+    typed: "",
+    wrong: false,
+    played: 0,
+    heard: false,
+    slow: false,
+    judged: false,
+  };
+  return way === "type" ? practise(blank, { type: "type" }) : blank;
+}
+
+/** The words that are covered, whether or not they have been said yet. */
+export function covered(state: Practice): Set<number> {
+  return state.fixing ? new Set(state.fixing) : hiddenWords(state.words, state.level);
+}
+
+/** The words to be said this time: all of them, or only the part being fixed. */
+function part(state: Practice): number[] {
+  return state.fixing ?? state.words.map((_, i) => i);
+}
+
+/** Typing with gaps jumps over the words that already show. */
+function skipShown(state: Practice, from: number): number {
+  if (!state.fixing && state.level !== "Gaps") return from;
+  const hidden = covered(state);
+  let at = from;
+  while (at < state.words.length && !hidden.has(at)) at++;
+  return at;
+}
+
+const usesMoreHelp = (state: Practice) =>
+  levels.indexOf(state.level) < levels.indexOf(state.suggested);
+
+function moveTo(state: Practice, said: number): Practice {
+  const next = {
+    ...state,
+    said,
+    begun: true,
+    typed: "",
+    wrong: false,
+    eased: state.eased || (said > 0 && usesMoreHelp(state)),
+  };
+  return said >= state.words.length ? finish(next) : next;
+}
+
+function finish(state: Practice): Practice {
+  return {
+    ...state,
+    phase: "done",
+    said: state.words.length,
+    fixed: state.fixing !== undefined,
+    fixing: undefined,
+    trouble: undefined,
+  };
+}
+
+/** More words wrong than this share means the phone misheard, not that they forgot. */
+const TOO_MANY = 0.4;
+
+function judge(state: Practice, text: string): Practice {
+  const places = part(state);
+  const match = matchSpeech(
+    text,
+    places.map((i) => state.words[i] ?? ""),
+  );
+  const slips = match.words.flatMap((word, i) => {
+    const at = places[i] ?? 0;
+    const wrong = word.state === "changed" || word.state === "missed" || word.state === "waiting";
+    // Being shown a word already counts as help. When fixing, it has to come out right.
+    return wrong && (state.fixing || !state.helped.includes(at)) ? [{ at, heard: word.heard }] : [];
+  });
+  if (slips.length === 0) return finish({ ...state, slips: [] });
+  if (!state.fixing && slips.length > Math.max(2, places.length * TOO_MANY)) {
+    return { ...state, phase: "ready", said: 0, begun: false, trouble: "loud" };
+  }
+  return { ...state, phase: "slip", said: state.words.length, slips, trouble: undefined };
+}
+
+function typeWords(state: Practice, text: string, last: boolean): Practice {
+  let next = state;
+  const parts = text.split(/\s+/);
+  const complete = last || /\s$/.test(text) ? parts.length : parts.length - 1;
+  for (let i = 0; i < parts.length; i++) {
+    const typed = parts[i] ?? "";
+    if (!plainWord(typed)) continue;
+    if (next.phase === "done") return next;
+    if (plainWord(typed) === plainWord(next.words[next.said] ?? "")) {
+      next = moveTo(next, skipShown(next, next.said + 1));
+    } else {
+      return { ...next, typed: parts.slice(i).join(" ").trim(), wrong: i < complete };
+    }
+  }
+  return next.phase === "done" ? next : { ...next, typed: "", wrong: false };
+}
+
+export function practise(state: Practice, action: Action): Practice {
+  switch (action.type) {
+    case "level": {
+      if (state.phase === "done" || state.phase === "slip") return state;
+      const next = { ...state, level: action.level, typed: "", wrong: false };
+      return state.phase === "typing" ? { ...next, said: skipShown(next, next.said) } : next;
+    }
+    case "ask":
+      return { ...state, phase: "asking" };
+    case "listen":
+      return { ...state, phase: "listening", trouble: undefined };
+    case "pause":
+      return { ...state, phase: "ready", trouble: undefined };
+    case "heard": {
+      if (state.phase !== "listening") return state;
+      const places = part(state);
+      const { reached } = matchSpeech(
+        action.text,
+        places.map((i) => state.words[i] ?? ""),
+      );
+      const said = Math.max(state.said, places[reached] ?? state.words.length);
+      if (said === state.said) return state.trouble ? { ...state, trouble: undefined } : state;
+      return {
+        ...state,
+        said,
+        begun: true,
+        trouble: undefined,
+        eased: state.eased || usesMoreHelp(state),
+      };
+    }
+    case "finished":
+      return state.phase === "listening" ? judge(state, action.text) : state;
+    case "trouble":
+      return state.phase === "listening" ? { ...state, trouble: action.trouble } : state;
+    case "blocked":
+      return { ...state, phase: "blocked", trouble: undefined };
+    case "type": {
+      const next = {
+        ...state,
+        phase: "typing" as const,
+        trouble: undefined,
+        typed: "",
+        wrong: false,
+      };
+      return { ...next, said: skipShown(next, next.said) };
+    }
+    case "typed":
+      return state.phase === "typing" ? typeWords(state, action.text, false) : state;
+    case "submit":
+      return state.phase === "typing" ? typeWords(state, state.typed, true) : state;
+    case "say":
+      return { ...state, phase: "ready", typed: "", wrong: false, trouble: undefined };
+    case "check":
+      return { ...state, phase: "checking", typed: "", wrong: false, trouble: undefined };
+    case "show":
+      return finish({ ...state, judged: true, eased: state.eased || usesMoreHelp(state) });
+    case "hint": {
+      const at = skipShown(state, state.said);
+      if (at >= state.words.length) return state;
+      const helped = state.helped.includes(at) ? state.helped : [...state.helped, at];
+      const after = state.phase === "typing" ? skipShown(state, at + 1) : at + 1;
+      // While listening the last word still has to be said, so only typing can finish here.
+      if (state.phase === "listening" && after >= state.words.length) {
+        return { ...state, helped, said: state.words.length, trouble: undefined };
+      }
+      return moveTo({ ...state, helped, trouble: undefined }, after);
+    }
+    case "play":
+      return {
+        ...state,
+        phase: "hearing",
+        played: action.from,
+        slow: action.slow,
+        // Hearing a verse they should be recalling gives the answer away.
+        eased: state.eased || usesMoreHelp(state),
+      };
+    case "played":
+      return state.phase === "hearing" ? { ...state, played: action.count } : state;
+    case "stopPlaying":
+      if (state.phase !== "hearing") return state;
+      return { ...state, phase: "ready", played: 0, heard: state.heard || action.toEnd };
+    case "fix": {
+      // A few words around each slip, enough to say it as a phrase.
+      const near = (i: number) => state.slips.some(({ at }) => i >= at - 1 && i <= at + 2);
+      const fixing = state.words.map((_, i) => i).filter(near);
+      const slipped = state.slips.map(({ at }) => at);
+      return {
+        ...state,
+        phase: "ready",
+        fixing,
+        said: fixing[0] ?? 0,
+        helped: [...new Set([...state.helped, ...slipped])],
+      };
+    }
+    case "wasRight": {
+      // It misheard: nothing counts against them.
+      const slipped = state.slips.map(({ at }) => at);
+      return {
+        ...finish({ ...state, slips: [], fixing: undefined }),
+        helped: state.fixing ? state.helped.filter((at) => !slipped.includes(at)) : state.helped,
+      };
+    }
+    case "flip":
+      return { ...state, missed: !isMissed(state) };
+  }
+}
+
+/** Whether the verse should come back sooner. */
+export function isMissed(state: Practice): boolean {
+  return state.missed ?? (state.helped.length > 0 || state.eased);
+}
+
+const HOW: Record<Level, string> = {
+  Read: "Read it out loud",
+  Gaps: "With gaps",
+  Letters: "With first letters",
+  Memory: "From memory",
+};
+
+/** The one quiet line under the reference: how they are saying it, then how it went. */
+export function lineFor(state: Practice): string {
+  const count = state.words.length;
+  const how = HOW[state.level];
+  if (state.phase === "hearing") return "Listen, then say it";
+  if (state.trouble === "loud") return "It’s too loud to hear you";
+  if (state.phase === "checking") {
+    return state.level === "Read" ? how : "Say it, then check the words";
+  }
+  if (state.wrong) return "Not that word. Try again.";
+  if (state.phase === "slip") return `${count - state.slips.length} of ${count} words`;
+  if (state.phase !== "done") return state.fixing ? "Just this part" : how;
+  if (state.fixed) return "You fixed it";
+  if (state.judged) return state.level === "Read" ? how : "Did you get every word?";
+  if (state.helped.length > 0) return `${count - state.helped.length} of ${count} words`;
+  return state.eased ? how : `All ${count} words`;
+}
+
+/** "You said “stored”", once a word came out differently. */
+export function slipLine(state: Practice): string {
+  const [first] = state.slips;
+  if (!first) return "";
+  if (state.slips.length > 1) return `${state.slips.length} words were different`;
+  if (first.heard) return `You said “${first.heard}”`;
+  return `You left out “${bareWord(state.words[first.at] ?? "")}”`;
+}

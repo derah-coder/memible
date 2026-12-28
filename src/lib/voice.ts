@@ -1,0 +1,76 @@
+/** Reads a verse aloud with the phone's own voice. Nothing plays until it is asked to. */
+import { letterCount } from "./words";
+
+export function canRead(): boolean {
+  return typeof window !== "undefined" && "speechSynthesis" in window;
+}
+
+/** About how long a word takes, for phones that don't say which word they are on. */
+function pace(word: string, slow: boolean): number {
+  return (170 + 42 * letterCount(word)) * (slow ? 1.4 : 1);
+}
+
+type Playing = { onWord: (count: number) => void; onEnd: () => void };
+
+/** Starts reading at a word. Gives back a way to stop it. */
+export function readAloud(
+  words: string[],
+  from: number,
+  slow: boolean,
+  { onWord, onEnd }: Playing,
+): () => void {
+  const synth = window.speechSynthesis;
+  const rest = words.slice(from);
+  // "LORD" in capitals can be spelled out letter by letter.
+  const text = rest.map((word) => word.replace(/LORD/g, "Lord")).join(" ");
+  let live = true;
+  let marked = false;
+  let count = from;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const move = (next: number) => {
+    if (!live || next <= count) return;
+    count = next;
+    onWord(count);
+  };
+  const stop = () => {
+    live = false;
+    clearTimeout(timer);
+    clearTimeout(guard);
+    synth.cancel();
+  };
+  const end = () => {
+    if (!live) return;
+    stop();
+    onEnd();
+  };
+  // Some phones never say they finished.
+  const long = rest.reduce((sum, word) => sum + pace(word, slow), 0);
+  const guard = setTimeout(end, long * 3 + 4000);
+  const step = () => {
+    const word = words[count];
+    if (!live || marked || word === undefined) return;
+    timer = setTimeout(
+      () => {
+        move(count + 1);
+        step();
+      },
+      pace(word, slow),
+    );
+  };
+
+  synth.cancel();
+  const speech = new SpeechSynthesisUtterance(text);
+  speech.lang = "en-US";
+  speech.rate = slow ? 0.65 : 0.9;
+  speech.onstart = () => step();
+  speech.onboundary = (event) => {
+    if (event.name && event.name !== "word") return;
+    marked = true; // The phone tells us, so stop guessing.
+    clearTimeout(timer);
+    move(from + text.slice(0, event.charIndex).split(" ").length);
+  };
+  speech.onend = end;
+  speech.onerror = end;
+  synth.speak(speech);
+  return stop;
+}

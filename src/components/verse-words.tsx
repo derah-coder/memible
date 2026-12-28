@@ -1,52 +1,71 @@
-import { useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import type { Level } from "@/lib/schedule";
-import { hiddenWords, splitWord } from "@/lib/words";
+import { hiddenWords, openingWords, splitWord, wordsOf } from "@/lib/words";
 
 const LARGEST = 37;
 const SMALLEST = 20;
+const SUN = 160;
+/** The empty part under the last line of words. */
+const SLACK = 6;
+
+export type WordLook =
+  | "open"
+  | "helped" // Open, with a blue line: they were shown it
+  | "slip" // Came out differently
+  | "unsaid" // Showing, not said yet
+  | "unsaid-next"
+  | "boxed"
+  | "boxed-next"
+  | "gap" // Boxed, but its full stop or comma still shows
+  | "letter" // Only the first letter shows
+  | "letter-next";
+
+const COVERED: WordLook[] = ["boxed", "boxed-next", "gap", "letter", "letter-next"];
+
+type Props = {
+  words: string[];
+  look: WordLook[];
+  /** The tallest the panel and the cards behind it will get. The words are sized to fit above. */
+  below: number;
+  /** The next word, kept in view when a long passage has to scroll. */
+  at: number;
+};
 
 /**
  * The verse on the practice screen. Hidden words keep their real letters, only invisible,
  * so every box is exactly as wide as its word and nothing moves when the verse appears.
- *
- * `spare` is the room that goes away once the panel grows. The text is sized without it,
- * so it stays the same size before and after.
  */
-export function VerseWords({
-  words,
-  level,
-  shown,
-  spare,
-}: {
-  words: string[];
-  level: Level;
-  shown: boolean;
-  spare: number;
-}) {
+export function VerseWords({ words, look, below, at }: Props) {
   const area = useRef<HTMLDivElement>(null);
   const verse = useRef<HTMLParagraphElement>(null);
-  const spareNow = useRef(spare);
+  const tallest = useRef(below);
   const text = words.join(" ");
 
   useLayoutEffect(() => {
-    spareNow.current = spare;
-  }, [spare]);
+    tallest.current = Math.max(tallest.current, below);
+  }, [below]);
 
-  // Not re-run on `spare`: the panel is still sliding then, so the room would measure wrong.
   useLayoutEffect(() => {
     const fit = () => {
       const box = area.current;
       const line = verse.current;
-      if (!box || !line) return;
-      box.style.minHeight = "0"; // Measure the room there is, not the room the words push for.
-      const room = box.clientHeight - spareNow.current;
+      const screen = box?.closest<HTMLElement>(".practice");
+      if (!box || !line || !screen) return;
+      const style = getComputedStyle(screen);
+      const scale = Number(style.getPropertyValue("--scale")) || 1;
+      const space = getComputedStyle(box);
+      const bottom =
+        parseFloat(style.paddingBottom) +
+        parseFloat(space.marginBottom) +
+        parseFloat(space.paddingTop) +
+        parseFloat(space.paddingBottom);
+      const room = screen.clientHeight - box.offsetTop - tallest.current - SUN * scale - bottom;
       let size = LARGEST;
       line.style.fontSize = `${size}px`;
       while (size > SMALLEST && (line.offsetHeight > room || line.scrollWidth > box.clientWidth)) {
         size -= 1;
         line.style.fontSize = `${size}px`;
       }
-      box.style.minHeight = "";
     };
     fit();
     let live = true;
@@ -58,24 +77,38 @@ export function VerseWords({
     };
   }, [text]);
 
-  const hidden = shown ? new Set<number>() : hiddenWords(words, level);
-  const label =
-    shown || level === "Read"
-      ? text
-      : words.map((word, i) => (hidden.has(i) ? "blank" : word)).join(" ");
+  useEffect(() => {
+    const box = area.current;
+    if (!box) return;
+    // The room changes with the panel and with the phone's keyboard.
+    const follow = () => {
+      const long = box.scrollHeight > box.clientHeight + SLACK;
+      box.toggleAttribute("data-long", long);
+      const word = verse.current?.children[at];
+      if (long && word instanceof HTMLElement) {
+        box.scrollTop = word.offsetTop - box.clientHeight / 2;
+      }
+    };
+    follow();
+    const watcher = new ResizeObserver(follow);
+    watcher.observe(box);
+    return () => watcher.disconnect();
+  }, [at, text]);
+
+  const label = words
+    .map((word, i) => (COVERED.includes(look[i] ?? "open") ? "blank" : word))
+    .join(" ");
 
   return (
     <div className="word-area" ref={area}>
-      <p
-        ref={verse}
-        className={`verse ${!shown && level === "Read" ? "unsaid" : ""}`}
-        aria-label={label}
-      >
+      <p ref={verse} className="verse" aria-label={label}>
         {words.map((word, i) => {
           const { first, rest, end } = splitWord(word);
-          const state = !hidden.has(i) ? "open" : level === "Letters" ? "letter" : "boxed";
           return (
-            <span key={i} className={`word ${state} ${level === "Gaps" ? "keep-end" : ""}`}>
+            <span
+              key={i}
+              className={`word is-${look[i] ?? "open"} ${word.endsWith("—") ? "dash" : ""}`}
+            >
               <span className="word-box">
                 <span className="word-first">{first}</span>
                 <span className="word-rest">{rest}</span>
@@ -89,9 +122,13 @@ export function VerseWords({
   );
 }
 
+/** A long verse shows only its opening words on a card. */
+const LONG_PREVIEW = 26;
+
 /** The small preview on the front card, which changes with the level. */
 export function VersePreview({ text, level }: { text: string; level: Level }) {
-  const words = text.split(" ");
+  const long = wordsOf(text).length > LONG_PREVIEW + 4;
+  const words = wordsOf(long ? openingWords(text, LONG_PREVIEW) : text);
   const hidden = hiddenWords(words, level);
   return (
     <div className={`preview preview-${level.toLowerCase()}`} aria-hidden="true">

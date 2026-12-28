@@ -1,0 +1,232 @@
+import { ChevronDown } from "lucide-react";
+import { useEffect, useState } from "react";
+import { SmallSun } from "./icons";
+import { ActionBar, NoInternet, ScreenTop, Tick } from "./ui-kit";
+import { loadBook, referenceFor, type BibleVerse } from "@/lib/bible";
+import { newTestament, oldTestament, type Book } from "@/lib/books";
+import { isPassage, timeFor } from "@/lib/plan";
+import { readyBundles } from "@/lib/picks";
+import { useChapter } from "@/hooks/use-bible";
+
+export type Picked = { verses: BibleVerse[]; name: string; mixed: boolean };
+
+type Props = {
+  /** What the gold button says before "3 verses". */
+  verb: "Add" | "Start";
+  /** Bundles and "What's on your mind?" are left out when picking old verses. */
+  onlyVerses?: boolean;
+  onPick: (picked: Picked) => void;
+  onBundle: (id: string) => void;
+  onAsk: () => void;
+  onClose: () => void;
+};
+
+export function AddScreen({ verb, onlyVerses = false, onPick, onBundle, onAsk, onClose }: Props) {
+  const [book, setBook] = useState<Book | undefined>();
+  const [chapter, setChapter] = useState<number | undefined>();
+  const [open, setOpen] = useState<"book" | "chapter" | undefined>();
+  const [picks, setPicks] = useState<BibleVerse[]>([]);
+  const { verses, failed, retry } = useChapter(book?.code, chapter);
+
+  const has = (id: string) => picks.some((verse) => verse.id === id);
+  const toggle = (verse: BibleVerse) =>
+    setPicks((now) => {
+      const rest = now.filter(({ id }) => id !== verse.id);
+      return rest.length < now.length ? rest : [...now, verse];
+    });
+  const all = verses.length > 0 && verses.every((verse) => has(verse.id));
+  const toggleAll = () => {
+    const others = picks.filter((verse) => !verses.some(({ id }) => id === verse.id));
+    setPicks(all ? others : [...others, ...verses]);
+  };
+  const chosen = inOrder(picks);
+
+  return (
+    <div className="add-screen">
+      <ScreenTop
+        title={onlyVerses ? "Find a verse" : "Add verses"}
+        closeLabel={onlyVerses ? "Back" : "Back to today’s cards"}
+        onClose={onClose}
+      />
+      <div className="fields">
+        <button
+          type="button"
+          className="field"
+          aria-expanded={open === "book"}
+          aria-label={`Book: ${book?.name ?? "not chosen"}`}
+          onClick={() => setOpen(open === "book" ? undefined : "book")}
+        >
+          <span className={book ? "" : "hint"}>{book?.name ?? "Book"}</span>
+          <ChevronDown size={20} strokeWidth={2.8} />
+        </button>
+        <button
+          type="button"
+          className="field"
+          aria-expanded={open === "chapter"}
+          aria-label={`Chapter: ${chapter ?? "not chosen"}`}
+          onClick={() => setOpen(open === "chapter" ? undefined : book ? "chapter" : "book")}
+        >
+          <span className={chapter ? "" : "hint"}>{chapter ?? "Chapter"}</span>
+          <ChevronDown size={20} strokeWidth={2.8} />
+        </button>
+
+        {open === "book" && (
+          <div className="menu menu-books" role="group" aria-label="Books of the Bible">
+            {[
+              { title: "Old Testament", list: oldTestament },
+              { title: "New Testament", list: newTestament },
+            ].map(({ title, list }) => (
+              <div key={title}>
+                <h2>{title}</h2>
+                {list.map((one) => (
+                  <button
+                    key={one.code}
+                    type="button"
+                    aria-pressed={one === book}
+                    onClick={() => {
+                      void loadBook(one.code).catch(() => undefined); // A head start.
+                      setBook(one);
+                      setChapter(one.chapters === 1 ? 1 : undefined);
+                      setOpen(one.chapters === 1 ? undefined : "chapter");
+                    }}
+                  >
+                    {one.name}
+                  </button>
+                ))}
+              </div>
+            ))}
+          </div>
+        )}
+        {open === "chapter" && book && (
+          <div className="menu menu-chapters" role="group" aria-label="Chapters">
+            {Array.from({ length: book.chapters }, (_, i) => i + 1).map((number) => (
+              <button
+                key={number}
+                type="button"
+                aria-pressed={number === chapter}
+                onClick={() => {
+                  setChapter(number);
+                  setOpen(undefined);
+                }}
+              >
+                {number}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {!chapter && picks.length === 0 && !onlyVerses && (
+        <Bundles onBundle={onBundle} onAsk={onAsk} />
+      )}
+
+      {chapter && failed && <NoInternet onRetry={retry} />}
+      {chapter && verses.length > 0 && (
+        <section className="verse-list" aria-label="Verses">
+          <div className="verse-list-top">
+            <span>Tap one or more</span>
+            <button type="button" className="text-link" onClick={toggleAll}>
+              {all ? "Clear all" : `Pick all ${verses.length}`}
+            </button>
+          </div>
+          {verses.map((verse) => (
+            <button
+              key={verse.id}
+              type="button"
+              className="verse-row"
+              aria-pressed={has(verse.id)}
+              onClick={() => toggle(verse)}
+            >
+              <span className="verse-number">{verse.id.split(".")[2]}</span>
+              <span className="verse-text">{verse.text}</span>
+              <Tick on={has(verse.id)} />
+            </button>
+          ))}
+        </section>
+      )}
+
+      {picks.length > 0 && !open && (
+        <ActionBar>
+          <p className="bar-line" aria-live="polite">
+            <span>{summaryOf(chosen)}</span>
+            {chosen.length > 1 && !onlyVerses && <span>{timeFor(chosen.length)}</span>}
+          </p>
+          <button
+            type="button"
+            className="gold-button"
+            onClick={() => onPick(pickedOf(chosen, verses.length))}
+          >
+            {verb} {chosen.length === 1 ? "this verse" : `${chosen.length} verses`}
+          </button>
+        </ActionBar>
+      )}
+    </div>
+  );
+}
+
+function Bundles({ onBundle, onAsk }: { onBundle: (id: string) => void; onAsk: () => void }) {
+  return (
+    <section className="bundles">
+      <h2>Or start a bundle</h2>
+      <button type="button" className="mind-row" onClick={onAsk}>
+        <SmallSun size={26} />
+        What’s on your mind?
+      </button>
+      <div className="bundle-tiles">
+        {readyBundles.map((bundle) => (
+          <button
+            key={bundle.id}
+            type="button"
+            className="bundle-tile"
+            onClick={() => onBundle(bundle.id)}
+          >
+            <span className="bundle-name">{bundle.name}</span>
+            <span className="bundle-count">{bundle.verseIds.length} verses</span>
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+const chapterOf = (id: string) => id.split(".").slice(0, 2).join(".");
+const numberOf = (id: string) => Number(id.split(".")[2]);
+
+/** Chapters in the order they were chosen, verses in the order of the Bible. */
+function inOrder(picks: BibleVerse[]): BibleVerse[] {
+  const chapters = [...new Set(picks.map(({ id }) => chapterOf(id)))];
+  return [...picks].sort(
+    (a, b) =>
+      chapters.indexOf(chapterOf(a.id)) - chapters.indexOf(chapterOf(b.id)) ||
+      numberOf(a.id) - numberOf(b.id),
+  );
+}
+
+function summaryOf(chosen: BibleVerse[]): string {
+  return [...new Set(chosen.map(({ id }) => chapterOf(id)))]
+    .map((chapter) => {
+      const [code = "", number = "1"] = chapter.split(".");
+      const mine = chosen.filter(({ id }) => chapterOf(id) === chapter);
+      return referenceFor(
+        code,
+        Number(number),
+        mine.map(({ id }) => numberOf(id)),
+      );
+    })
+    .join(", ");
+}
+
+function pickedOf(verses: BibleVerse[], inChapter: number): Picked {
+  const passage = isPassage(verses.map(({ id }) => id));
+  const summary = summaryOf(verses);
+  const chapterName = summary.split(":")[0] ?? summary;
+  // A whole chapter is called "Psalm 34", not "Psalm 34:1–22".
+  const whole = passage && verses.length > 1 && verses.length === inChapter;
+  const tooLong = !passage && summary.length > 21;
+  const oneChapter = new Set(verses.map(({ id }) => chapterOf(id))).size === 1;
+  return {
+    verses,
+    mixed: !passage,
+    name: !oneChapter ? "Your verses" : whole || tooLong ? chapterName : summary,
+  };
+}

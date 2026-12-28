@@ -1,0 +1,231 @@
+/**
+ * Lines up what the phone heard with the words of a verse, so a skipped or changed word is
+ * noticed without the rest falling out of place.
+ */
+export type HeardState = "said" | "close" | "changed" | "missed" | "waiting";
+export type HeardWord = { word: string; state: HeardState; heard: string };
+export type Match = {
+  words: HeardWord[];
+  /** How many words have been passed, right or wrong. */
+  reached: number;
+  /** The last word was said. */
+  finished: boolean;
+};
+
+/** Words that sound the same, so the phone can't tell them apart. */
+const SAME_SOUND = [
+  "to too two",
+  "for four fore",
+  "there their theyre",
+  "no know",
+  "knew new",
+  "one won",
+  "son sun",
+  "our hour are",
+  "by buy bye",
+  "be bee",
+  "in inn",
+  "i eye aye",
+  "see sea",
+  "so sow sew",
+  "him hymn",
+  "hear here",
+  "pray prey",
+  "peace piece",
+  "through threw true",
+  "holy wholly",
+  "whole hole",
+  "soul sole",
+  "altar alter",
+  "prophet profit",
+  "reign rain rein",
+  "right write rite",
+  "way weigh",
+  "wait weight",
+  "weak week",
+  "where wear ware",
+  "which witch",
+  "made maid",
+  "meet meat",
+  "great grate",
+  "heal heel",
+  "not knot",
+  "all awl",
+  "your youre yore",
+  "whose whos",
+  "rose rows",
+  "seek sikh",
+  "bread bred",
+  "blessed blest",
+  "passed past",
+  "led lead",
+  "and an",
+  "lord lords law lore laud",
+  "thee the",
+];
+const soundGroup = new Map<string, number>();
+SAME_SOUND.forEach((line, group) => line.split(" ").forEach((word) => soundGroup.set(word, group)));
+
+const NUMBERS: Record<string, string> = {
+  0: "zero",
+  1: "one",
+  2: "two",
+  3: "three",
+  4: "four",
+  5: "five",
+  6: "six",
+  7: "seven",
+  8: "eight",
+  9: "nine",
+  10: "ten",
+  12: "twelve",
+  40: "forty",
+};
+const SPELLED_OUT: Record<string, string> = {
+  "i'll": "i will",
+  "i'm": "i am",
+  "i've": "i have",
+  "you'll": "you will",
+  "you've": "you have",
+  "he'll": "he will",
+  "he's": "he is",
+  "we'll": "we will",
+  "we've": "we have",
+  "they'll": "they will",
+  "don't": "do not",
+  "won't": "will not",
+  "can't": "can not",
+  "shan't": "shall not",
+  "isn't": "is not",
+  "it's": "it is",
+  "that's": "that is",
+  cannot: "can not",
+  whoever: "who ever",
+};
+
+/** Lowercase words with no punctuation, contractions spelled out. */
+export function spokenWords(text: string): string[] {
+  return text
+    .toLowerCase()
+    .replace(/[’‘]/g, "'")
+    .replace(/[-—–/]/g, " ")
+    .split(/\s+/)
+    .map((word) => word.replace(/[^a-z0-9']/g, "").replace(/^'+|'+$/g, ""))
+    .filter(Boolean)
+    .flatMap((word) => (SPELLED_OUT[word] ?? NUMBERS[word] ?? word).split(" "))
+    .map((word) => word.replace(/'/g, ""))
+    .filter(Boolean);
+}
+
+/** How many letters differ. */
+function distance(a: string, b: string): number {
+  let row = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const next = [i];
+    for (let j = 1; j <= b.length; j++) {
+      next[j] = Math.min(
+        (row[j] ?? 0) + 1,
+        (next[j - 1] ?? 0) + 1,
+        (row[j - 1] ?? 0) + (a[i - 1] === b[j - 1] ? 0 : 1),
+      );
+    }
+    row = next;
+  }
+  return row[b.length] ?? 0;
+}
+
+const stem = (word: string) => word.replace(/(ings?|ed|es|s|eth|est|d)$/, "");
+
+/** 0 is the same word, 1 is a different one. */
+function difference(heard: string, wanted: string): number {
+  const group = soundGroup.get(heard);
+  if (heard === wanted || (group !== undefined && group === soundGroup.get(wanted))) return 0;
+  const shortest = Math.min(heard.length, wanted.length);
+  if (shortest >= 3 && stem(heard) === stem(wanted)) return 0.2;
+  if (shortest >= 4 && distance(heard, wanted) <= (shortest >= 7 ? 2 : 1)) return 0.3;
+  return 1;
+}
+
+const EXTRA = 0.6;
+const SKIP = 1;
+type Step = "both" | "extra" | "skip";
+const WORST: HeardState[] = ["said", "close", "changed", "missed", "waiting"];
+
+export function matchSpeech(heardText: string, verse: string[]): Match {
+  const wanted: string[] = [];
+  const owner: number[] = [];
+  verse.forEach((word, i) =>
+    spokenWords(word).forEach((part) => {
+      wanted.push(part);
+      owner.push(i);
+    }),
+  );
+  const heard = spokenWords(heardText);
+  const cost: number[][] = [];
+  const from: Step[][] = [];
+  for (let i = 0; i <= heard.length; i++) {
+    const costs = [i * EXTRA];
+    const steps: Step[] = ["extra"];
+    for (let j = 1; j <= wanted.length; j++) {
+      if (i === 0) {
+        costs[j] = j * SKIP;
+        steps[j] = "skip";
+        continue;
+      }
+      const above = cost[i - 1] ?? [];
+      const both = (above[j - 1] ?? 0) + difference(heard[i - 1] ?? "", wanted[j - 1] ?? "");
+      const skip = (costs[j - 1] ?? 0) + SKIP;
+      const extra = (above[j] ?? 0) + EXTRA;
+      costs[j] = Math.min(both, skip, extra);
+      steps[j] = both <= skip && both <= extra ? "both" : extra <= skip ? "extra" : "skip";
+    }
+    cost.push(costs);
+    from.push(steps);
+  }
+
+  // The verse may not be finished, so find the place that fits what was heard best.
+  const last = cost[heard.length] ?? [];
+  let end = 0;
+  for (let j = 1; j <= wanted.length; j++) {
+    if ((last[j] ?? 0) < (last[end] ?? 0) - 1e-9) end = j;
+  }
+  const parts = wanted.map((_, j) => ({
+    state: (j < end ? "missed" : "waiting") as HeardState,
+    heard: "",
+  }));
+  for (let i = heard.length, j = end; i > 0 || j > 0;) {
+    const step = from[i]?.[j];
+    if (step === "both") {
+      const how = difference(heard[i - 1] ?? "", wanted[j - 1] ?? "");
+      parts[j - 1] = {
+        state: how === 0 ? "said" : how < 1 ? "close" : "changed",
+        heard: heard[i - 1] ?? "",
+      };
+      i--;
+      j--;
+    } else if (step === "extra") i--;
+    else j--;
+  }
+
+  const words = verse.map((word, i): HeardWord => {
+    const mine = parts.filter((_, j) => owner[j] === i);
+    const state = mine.reduce<HeardState>(
+      (worst, part) => (WORST.indexOf(part.state) > WORST.indexOf(worst) ? part.state : worst),
+      "said",
+    );
+    return {
+      word,
+      state,
+      heard: mine
+        .map((part) => part.heard)
+        .filter(Boolean)
+        .join(" "),
+    };
+  });
+  const final = words[words.length - 1]?.state;
+  return {
+    words,
+    reached: words.filter((word) => word.state !== "waiting").length,
+    finished: final !== undefined && final !== "waiting" && final !== "missed",
+  };
+}

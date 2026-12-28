@@ -1,0 +1,208 @@
+/* Splash */
+.splash {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: var(--screen);
+  overflow: hidden;
+  background: var(--sky);
+}
+.splash:focus-visible {
+  outline-offset: -8px;
+}
+.sunrise {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.page-edge {
+  fill: var(--paper);
+}
+.cover {
+  fill: var(--ink);
+}
+.splash-sun {
+  animation: sunrise 1.3s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+.splash-rays {
+  transform-origin: 195px 452px;
+  animation: shine 0.6s 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+.splash-name {
+  position: absolute;
+  top: 69%;
+  left: 0;
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  color: var(--white);
+}
+.wordmark {
+  font-size: min(72px, 18.5vw);
+  line-height: 1;
+  font-weight: 900;
+  letter-spacing: -0.045em;
+  white-space: nowrap;
+}
+.logo-i {
+  position: relative;
+  display: inline-block;
+}
+.logo-dot {
+  position: absolute;
+  top: 0.03em;
+  left: 50%;
+  width: 0.25em;
+  height: 0.25em;
+  margin-left: -0.14em;
+  border-radius: 50%;
+  background: var(--sun);
+  animation: drop 0.5s ease-out 1.3s backwards;
+}
+.is-still,
+.is-still * {
+  animation: none;
+}
+.tagline {
+  color: var(--sky);
+  font-size: 19px;
+  line-height: 1.35;
+  font-weight: 700;
+}
+@keyframes sunrise {
+  from {
+    transform: translateY(190px);
+  }
+}
+@keyframes shine {
+  from {
+    opacity: 0;
+    transform: scale(0.7);
+  }
+}
+@keyframes drop {
+  0% {
+    transform: translateY(-26px);
+    opacity: 0;
+  }
+  60% {
+    transform: translateY(3px);
+    opacity: 1;
+  }
+}
+
+/* Welcome: the splash stays put and its words change. */
+.welcome {
+  position: relative;
+  height: var(--screen);
+  overflow: hidden;
+  background: var(--sky);
+  color: var(--white);
+  text-align: center;
+}
+.welcome section {
+  position: absolute;
+  top: 65.5%;
+  left: 20px;
+  right: 20px;
+  animation: rise 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+.welcome h1 {
+  margin-bottom: 24px;
+  font-size: min(40px, 10.3vw);
+  line-height: 1.1;
+  letter-spacing: -0.035em;
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+}
+
+/* Pick your first verse */
+.first-screen .quiet-link {
+  flex: none;
+  margin: 12px 0 16px;
+}
+.first-cards {
+  display: flex;
+  flex-direction: column;
+  margin-top: 18px;
+}
+.first-cards li {
+  --tuck: 36px;
+  margin-bottom: calc(-1 * var(--tuck));
+}
+.first-cards li:last-child {
+  --tuck: 0px;
+}
+.first-cards button {
+  display: block;
+  width: 100%;
+  min-height: calc(min(154px, 18.6vh) + var(--tuck));
+  padding: 20px 22px calc(18px + var(--tuck));
+  border-radius: 22px;
+  background: var(--ink);
+  color: var(--white);
+  text-align: left;
+  box-shadow: 0 -2px 10px color-mix(in srgb, var(--ink) 12%, transparent);
+}
+.first-cards span {
+  display: block;
+  font-size: 16px;
+  line-height: 1.3;
+  font-weight: 700;
+}
+.first-cards strong {
+  display: block;
+  margin-top: 7px;
+  font-size: 24px;
+  line-height: 1.2;
+  font-weight: 900;
+  letter-spacing: -0.02em;
+}
+.first-cards li:nth-child(2) button {
+  background: var(--blue);
+}
+.first-cards li:nth-child(3) button {
+  background: var(--blue-mid);
+  color: var(--ink);
+}
+.first-cards li:nth-child(4) button {
+  background: var(--blue-soft);
+  color: var(--ink);
+}
+
+/* Bring back old verses */
+.old-row {
+  align-items: center;
+  height: 68px;
+  padding: 0 16px 0 18px;
+}
+.old-words {
+  flex: 1;
+  min-width: 0;
+}
+.old-words > * {
+  display: block;
+  overflow: hidden;
+  font-size: 16px;
+  line-height: 1.3;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.old-words strong {
+  font-size: 18px;
+  font-weight: 900;
+}
+.old-words span {
+  color: var(--grey);
+}
+[aria-pressed="true"] .old-words span {
+  color: var(--sky);
+}

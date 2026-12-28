@@ -1,0 +1,186 @@
+.my-lists {
+  flex: 1;
+  min-height: 0;
+  margin: 4px calc(-1 * var(--side)) 0;
+  padding: 8px var(--side) calc(90px + var(--safe));
+  overflow-y: auto;
+}
+.my-lists h2 {
+  margin: 0 0 6px;
+  font-size: 17px;
+  line-height: 30px;
+  letter-spacing: -0.01em;
+}
+.my-lists section + section {
+  margin-top: 16px;
+}
+.my-row {
+  --tuck: 28px;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: 100%;
+  height: calc(48px + var(--tuck));
+  margin-bottom: calc(-1 * var(--tuck));
+  padding: 0 20px var(--tuck);
+  border-radius: 20px;
+  background: var(--white);
+  font-size: 17px;
+  text-align: left;
+  box-shadow: 0 -2px 10px color-mix(in srgb, var(--ink) 10%, transparent);
+}
+li:last-child > .my-row {
+  --tuck: 0px;
+  height: 54px;
+}
+.my-row .due-dot {
+  width: 13px;
+  height: 13px;
+}
+.my-reference {
+  flex: 1;
+}
+.my-side {
+  font-size: 16px;
+  font-weight: 700;
+}
+.minus {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--ink);
+  color: var(--white);
+}
+.is-waiting {
+  color: var(--grey);
+}
+/* The later a verse returns, the deeper its blue. */
+.is-later-0 {
+  background: var(--sky);
+}
+.is-later-1 {
+  background: color-mix(in srgb, var(--blue-mid) 17%, var(--sky));
+}
+.is-later-2 {
+  background: color-mix(in srgb, var(--blue-mid) 33%, var(--sky));
+}
+.is-later-3 {
+  background: color-mix(in srgb, var(--blue-mid) 50%, var(--sky));
+}
+.is-later-4 {
+  background: color-mix(in srgb, var(--blue-mid) 67%, var(--sky));
+}
+.is-later-5 {
+  background: color-mix(in srgb, var(--blue-mid) 83%, var(--sky));
+}
+.is-later-6 {
+  background: var(--blue-mid);
+}
+.is-heart-0 {
+  background: var(--blue);
+}
+.is-heart-1 {
+  background: color-mix(in srgb, var(--ink) 33%, var(--blue));
+}
+.is-heart-2 {
+  background: color-mix(in srgb, var(--ink) 67%, var(--blue));
+}
+.is-heart-3 {
+  background: var(--ink);
+}
+[class*="is-heart"] {
+  color: var(--white);
+}
+[class*="is-heart"] .minus {
+  background: var(--white);
+  color: var(--ink);
+}
+.no-verses {
+  margin-top: 24px;
+  color: var(--grey);
+  font-size: 18px;
+}
+
+/* One verse, opened */
+.sheet-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  align-items: flex-end;
+}
+/* A message left over from the list would cover the buttons. */
+.phone:has(.sheet-layer) .toast {
+  display: none;
+}
+.sheet-shade {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  background: color-mix(in srgb, var(--ink) 42%, transparent);
+  animation: fade 0.2s backwards;
+}
+.sheet {
+  position: relative;
+  width: 100%;
+  max-height: 92%;
+  overflow-y: auto;
+  padding: 30px var(--side) calc(14px + var(--safe));
+  border-radius: 28px 28px 0 0;
+  background: var(--paper);
+  text-align: center;
+  animation: rise 0.3s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+.sheet:focus {
+  outline: none;
+}
+.sheet h2 {
+  line-height: 1.1;
+  letter-spacing: -0.035em;
+  white-space: nowrap;
+}
+.sheet-line {
+  margin-top: 8px;
+  color: var(--grey);
+  font-size: 17px;
+  line-height: 1.4;
+  font-weight: 700;
+}
+.sheet-verse {
+  margin: 22px 6px 6px;
+  font-size: 23px;
+  line-height: 1.4;
+}
+.sheet-verse.is-long {
+  font-size: 19px;
+}
+.hear-pill {
+  height: 44px;
+  margin-bottom: 18px;
+}
+.hear-pill span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 36px;
+  padding: 0 15px 0 12px;
+  border-radius: 18px;
+  background: var(--white);
+  font-size: 16px;
+  box-shadow: 0 1px 6px color-mix(in srgb, var(--ink) 12%, transparent);
+}
+.hear-pill[aria-pressed="true"] span {
+  background: var(--ink);
+  color: var(--white);
+}
+.sheet .quiet-link {
+  margin-top: 6px;
+}
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}

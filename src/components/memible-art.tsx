@@ -1,17 +1,30 @@
 import { letterCount } from "@/lib/words";
 
+export type RayTone = "empty" | "said" | "helped" | "played";
+
+const MOST_HALF_RAYS = 36;
+
 /** The half sun on the practice screen: one ray per word, longer words get longer rays. */
-export function HalfSun({ words, checked }: { words: string[]; checked: boolean }) {
-  const cy = checked ? 176 : 172;
+export function HalfSun({ words, tones }: { words: string[]; tones: RayTone[] }) {
+  const cy = 172;
+  // A long passage shares its rays out: each one stands for a few words in a row.
+  const count = Math.min(words.length, MOST_HALF_RAYS);
+  const rays = Array.from({ length: count }, (_, i) => {
+    const from = Math.floor((i * words.length) / count);
+    const to = Math.floor(((i + 1) * words.length) / count);
+    const mine = tones.slice(from, to);
+    const tone = mine.includes("empty") ? "empty" : mine.includes("helped") ? "helped" : mine[0];
+    return { word: words[from] ?? "", tone: tone ?? "empty" };
+  });
   return (
     <svg className="half-sun" viewBox="0 0 350 160" aria-hidden="true">
-      {words.map((word, i) => {
-        const turn = words.length > 1 ? -168 + (156 * i) / (words.length - 1) : -90;
+      {rays.map(({ word, tone }, i) => {
+        const turn = count > 1 ? -168 + (156 * i) / (count - 1) : -90;
         const length = Math.min(46, 12 + 2.8 * letterCount(word));
         return (
           <rect
             key={i}
-            className={checked ? "ray-after" : "ray-before"}
+            className={`ray-${tone}`}
             x={175 + 127}
             y={cy - 5}
             width={length}
@@ -43,7 +56,7 @@ export function FullSun({ words }: { words: string[] }) {
       {shown.map((word, i) => (
         <rect
           key={i}
-          className="ray-after"
+          className="ray-said"
           x={140 + 99}
           y={140 - thick / 2}
           width={9 + 2.6 * Math.min(letterCount(word), 10)}
@@ -58,41 +71,105 @@ export function FullSun({ words }: { words: string[] }) {
   );
 }
 
+/** The sun coming up from behind the first card, for a first day back. */
+export function SideSun() {
+  const rays = [12, 18, 13, 20, 14, 20, 13, 16];
+  return (
+    <svg className="side-sun" viewBox="0 0 180 90" aria-hidden="true">
+      {rays.map((width, i) => (
+        <rect
+          key={i}
+          className="ray-said"
+          x={90 + 58}
+          y={82 - 4}
+          width={width}
+          height="8"
+          rx="4"
+          transform={`rotate(${-172 + 24 * i} 90 82)`}
+        />
+      ))}
+      <circle className="sun-fill" cx="90" cy="82" r="47" />
+    </svg>
+  );
+}
+
+/** The sun behind the cards on "What's on your mind?" */
+export function AskSun() {
+  const rays = [18, 30, 22, 36, 26, 34, 24, 36, 20, 30, 18];
+  return (
+    <svg
+      className="ask-sun"
+      viewBox="0 0 350 160"
+      preserveAspectRatio="xMidYMax meet"
+      aria-hidden="true"
+    >
+      {rays.map((width, i) => (
+        <rect
+          key={i}
+          className="ray-said"
+          x={175 + 116}
+          y={160 - 5}
+          width={width}
+          height="10"
+          rx="5"
+          transform={`rotate(${-165 + 15 * i} 175 160)`}
+        />
+      ))}
+      <circle className="sun-fill" cx="175" cy="160" r="100" />
+    </svg>
+  );
+}
+
+const SPLASH_RAYS: [width: number, turn: number][] = [
+  [27, -158],
+  [42, -138.6],
+  [52, -119.1],
+  [42, -99.7],
+  [42, -80.3],
+  [32, -60.9],
+  [32, -41.4],
+  [47, -22],
+];
+
+/** The sun rising over an open Bible. The splash and Welcome share it. */
+export function Sunrise({ still = false }: { still?: boolean }) {
+  return (
+    // "slice" crops the picture on other phone shapes instead of stretching the sun.
+    <svg
+      className={`sunrise ${still ? "is-still" : ""}`}
+      viewBox="0 0 390 844"
+      preserveAspectRatio="xMidYMid slice"
+      aria-hidden="true"
+    >
+      <g className="splash-sun sun-fill">
+        <g className="splash-rays">
+          {SPLASH_RAYS.map(([width, turn]) => (
+            <rect
+              key={turn}
+              x="345"
+              y="444"
+              width={width}
+              height="16"
+              rx="8"
+              transform={`rotate(${turn} 195 452)`}
+            />
+          ))}
+        </g>
+        <circle cx="195" cy="452" r="128" />
+      </g>
+      <path
+        className="page-edge"
+        d="M0 480C48 438 146 438 195 490C244 438 342 438 390 480V844H0Z"
+      />
+      <path className="cover" d="M0 498C48 456 146 456 195 506C244 456 342 456 390 498V844H0Z" />
+    </svg>
+  );
+}
+
 export function Splash({ onDone }: { onDone: () => void }) {
   return (
     <button className="splash" onClick={onDone} aria-label="Open Memible">
-      {/* "slice" crops the picture on other phone shapes instead of stretching the sun. */}
-      <svg viewBox="0 0 390 844" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-        <g fill="#f4bd45" className="splash-sun">
-          <g className="splash-rays">
-            <rect x="345" y="444" width="27" height="16" rx="8" transform="rotate(-158 195 452)" />
-            <rect
-              x="345"
-              y="444"
-              width="42"
-              height="16"
-              rx="8"
-              transform="rotate(-138.6 195 452)"
-            />
-            <rect
-              x="345"
-              y="444"
-              width="52"
-              height="16"
-              rx="8"
-              transform="rotate(-119.1 195 452)"
-            />
-            <rect x="345" y="444" width="42" height="16" rx="8" transform="rotate(-99.7 195 452)" />
-            <rect x="345" y="444" width="42" height="16" rx="8" transform="rotate(-80.3 195 452)" />
-            <rect x="345" y="444" width="32" height="16" rx="8" transform="rotate(-60.9 195 452)" />
-            <rect x="345" y="444" width="32" height="16" rx="8" transform="rotate(-41.4 195 452)" />
-            <rect x="345" y="444" width="47" height="16" rx="8" transform="rotate(-22 195 452)" />
-          </g>
-          <circle cx="195" cy="452" r="128" />
-        </g>
-        <path d="M0 480C48 438 146 438 195 490C244 438 342 438 390 480V844H0Z" fill="#fbf8f1" />
-        <path d="M0 498C48 456 146 456 195 506C244 456 342 456 390 498V844H0Z" fill="#1d3461" />
-      </svg>
+      <Sunrise />
       <span className="splash-name">
         <span className="wordmark">
           Mem
