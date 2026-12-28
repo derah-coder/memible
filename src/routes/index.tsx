@@ -1,6 +1,6 @@
 import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { AddScreen, type Picked } from "@/components/add-screen";
 import { AllDoneScreen, BundleDoneScreen } from "@/components/all-done-screen";
@@ -11,6 +11,7 @@ import { HomeScreen } from "@/components/home-screen";
 import { Splash } from "@/components/memible-art";
 import { MyVersesScreen } from "@/components/my-verses-screen";
 import { PracticeScreen } from "@/components/practice-screen";
+import { TapScreen } from "@/components/tap-screen";
 import { Toast, type Notice } from "@/components/toast";
 import { FirstVerseScreen, OldVersesScreen, WelcomeScreen } from "@/components/welcome-screens";
 import { useBackup } from "@/hooks/use-backup";
@@ -18,12 +19,13 @@ import { useProgress } from "@/hooks/use-progress";
 import { shouldAsk } from "@/lib/backup";
 import type { BibleVerse } from "@/lib/bible";
 import { dayKey } from "@/lib/days";
+import { isTapped, levelOf, seedOf, type Exercise } from "@/lib/exercises";
 import { canListen } from "@/lib/listener";
 import {
   addVerses,
   bundleOf,
+  exerciseFor,
   leaveForTomorrow,
-  levelFor,
   removeVerse,
   startDay,
   todaysCards,
@@ -43,6 +45,8 @@ import {
   type After,
   type Sitting,
 } from "@/lib/sitting";
+import { playSound, wakeSounds } from "@/lib/sounds";
+import { turnsOn } from "@/lib/turns";
 import type { Verse } from "@/lib/verses";
 
 const views = [
@@ -129,6 +133,12 @@ type Card = {
   done?: { before: Progress; after: After };
 };
 
+/** Keeps what it was given at first: a card doesn't turn into another exercise while it is open. */
+function Held({ how, children }: { how: Exercise; children: (how: Exercise) => ReactNode }) {
+  const [held] = useState(how);
+  return children(held);
+}
+
 /** A card that isn't there any more: shows nothing for a moment, then goes home. */
 function Gone({ onGone }: { onGone: () => void }) {
   useEffect(() => {
@@ -172,6 +182,10 @@ function Index() {
       return opened;
     },
     testing === undefined,
+    (from) => {
+      if (from) void navigate({ to: "/", search: { view: from }, replace: true });
+      else setNotice({ text: "That link didn’t work" });
+    },
   );
 
   useEffect(() => {
@@ -246,6 +260,7 @@ function Index() {
 
   /** Has to run inside a tap: phones only turn the microphone on, or open the keyboard, then. */
   const begin = (next: Sitting, replace = false, added?: Progress) => {
+    wakeSounds();
     flushSync(() => {
       setNotice(null);
       if (added) keep(added);
@@ -258,13 +273,14 @@ function Index() {
   /** Back to where it was started from. The first verses go home, not back to adding. */
   const leave = () => (card?.added ? swap({}) : back());
   /** Saves how a card went as soon as it was said, so it counts even if they stop there. */
-  const finish = (sitting: Sitting, missed: boolean, level: Level) => {
+  const finish = (sitting: Sitting, missed: boolean, level: Level, aloud = true) => {
     const done = card?.done;
     const before = done
       ? undoCard(progress, done.before, done.after.progress, sitting.id)
       : progress;
     if (!before) return;
-    const after = finishCard(before, sitting, missed, level);
+    const after = finishCard(before, sitting, missed, level, aloud);
+    if (!done && !missed) playSound(after.next?.id === sitting.id ? "right" : "verse");
     setCard({ sitting, added: card?.added === true, done: { before, after } });
     setChoice(null);
     keep(after.progress, notice ?? undefined);
@@ -282,6 +298,7 @@ function Index() {
       begin(next, true);
       return;
     }
+    if (card?.sitting.kind !== "one") playSound("day");
     if (!backup.isReady || !shouldAsk(backup, progress)) {
       leave();
       return;
@@ -358,8 +375,8 @@ function Index() {
       );
     }
     const others = cards.filter((verse) => verse.id !== front.id);
-    const level =
-      (chosen?.id === front.id ? chosen.level : undefined) ?? levelFor(progress, front, today);
+    const picked = chosen?.id === front.id ? chosen.level : undefined;
+    const exercise = exerciseFor(progress, front, today);
     return (
       <HomeScreen
         nav={nav}
@@ -367,10 +384,11 @@ function Index() {
         front={front}
         others={others}
         today={today}
-        level={level}
-        onLevel={(picked) => choose(front.id, picked)}
+        level={picked ?? levelOf[exercise]}
+        isTapped={!picked && isTapped(exercise)}
+        onLevel={(level) => choose(front.id, level)}
         onPick={(verse) => choose(verse.id)}
-        onStart={() => begin(startSitting("today", front.id, progress, today, level))}
+        onStart={() => begin(startSitting("today", front.id, progress, today, picked))}
         onBundle={(verse) => open({ view: "bundle", card: verse.id })}
       />
     );
@@ -385,29 +403,49 @@ function Index() {
         if (!verse) return isNew ? home() : <Gone onGone={() => swap({})} />;
         // Opened again after a reload, it carries on with today's cards.
         let now = card?.sitting ?? startSitting("today", verse.id, shown, today, search.level);
-        // Left open all night, it counts for the new day.
-        if (!card?.done && isOver(now, today)) now = { ...now, day: today };
-        const suggested = levelFor(shown, verse, now.day);
+        // Left open all night, it starts again as the first card of the new day.
+        const isStale = !card?.done && isOver(now, today);
+        if (isStale) now = { ...now, day: today };
+        const exercise = exerciseFor(shown, verse, now.day);
+        const saying = (how: Exercise) =>
+          isTapped(how) ? (
+            <TapScreen
+              verse={verse}
+              verses={shown.verses}
+              exercise={how}
+              seed={seedOf(`${verse.id} ${dayKey(now.day)} ${turnsOn(verse, now.day)?.done}`)}
+              today={now.day}
+              right={now.right}
+              left={cardsLeft(shown, now)}
+              outcome={(missed) => outcomeOf(shown, now, missed, levelOf[how])}
+              onDone={(missed) => finish(now, missed, levelOf[how], false)}
+              onNext={goOn}
+              onClose={leave}
+            />
+          ) : (
+            <PracticeScreen
+              verse={verse}
+              today={now.day}
+              how={how}
+              suggested={levelOf[exercise]}
+              way={way === "say" && !canListen() ? "check" : way}
+              listens={progress.listens === true}
+              starts={card !== null && !isStale}
+              right={now.right}
+              left={cardsLeft(shown, now)}
+              outcome={(missed, level) => outcomeOf(shown, now, missed, level)}
+              onListens={() => keep({ ...progress, listens: true })}
+              onWay={setWay}
+              onNotice={(line) => setNotice({ text: line })}
+              onDone={(missed, level) => finish(now, missed, level)}
+              onNext={goOn}
+              onClose={leave}
+            />
+          );
         return (
-          <PracticeScreen
-            key={`${verse.id} ${now.turn}`}
-            verse={verse}
-            today={now.day}
-            level={now.level ?? suggested}
-            suggested={suggested}
-            way={way === "say" && !canListen() ? "check" : way}
-            listens={progress.listens === true}
-            starts={card !== null}
-            right={now.right}
-            left={cardsLeft(shown, now)}
-            outcome={(missed, level) => outcomeOf(shown, now, missed, level)}
-            onListens={() => keep({ ...progress, listens: true })}
-            onWay={setWay}
-            onNotice={(line) => setNotice({ text: line })}
-            onDone={(missed, level) => finish(now, missed, level)}
-            onNext={goOn}
-            onClose={leave}
-          />
+          <Held key={`${verse.id} ${now.turn} ${dayKey(now.day)}`} how={now.level ?? exercise}>
+            {saying}
+          </Held>
         );
       }
 

@@ -59,12 +59,31 @@ function checkAnswer(error: Failure | null): void {
   check(error);
 }
 
+/** The email has a code to type, a link to tap, or both: that is set up in Lovable. */
 export async function sendCode(email: string): Promise<void> {
-  const { error } = await supabase.auth.signInWithOtp({ email });
+  const { error } = await supabase.auth.signInWithOtp({
+    email,
+    options: { emailRedirectTo: `${location.origin}/` },
+  });
   checkAnswer(error);
 }
 
+/** Opened from that link. Read once at the start, because signing in clears it from the address. */
+export const cameFromEmail =
+  typeof location !== "undefined" && /[#&](access_token|error_code)=/.test(location.hash);
+
+/** Whose link it was, or nothing when it no longer works. */
+export async function emailFromLink(): Promise<string | undefined> {
+  const { data } = await supabase.auth.getSession();
+  return data.session?.user.email?.toLowerCase();
+}
+
+/** Without a code it was the link, and that has already signed them in. */
 export async function enterCode(email: string, token: string): Promise<void> {
+  if (!token) {
+    if ((await emailFromLink()) !== email) throw new BackupError("refused");
+    return;
+  }
   const { error } = await supabase.auth.verifyOtp({ email, token, type: "email" });
   checkAnswer(error);
 }

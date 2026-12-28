@@ -2,13 +2,16 @@ import type { Level } from "./schedule";
 
 export type WordParts = { first: string; rest: string; end: string };
 
+const isWord = (piece: string) => /[\p{L}\p{N}]/u.test(piece);
+
 /** The words of a verse. "morning—the" is two words, and the dash stays with the first. */
 export function wordsOf(text: string): string[] {
   const words: string[] = [];
   for (const piece of text.replace(/—(?=\S)/g, "— ").split(/\s+/)) {
-    // A stray mark on its own, like a closing quote after a space, is not a word to say.
-    if (/[\p{L}\p{N}]/u.test(piece) || words.length === 0) words.push(piece);
-    else words[words.length - 1] += piece;
+    const last = words[words.length - 1] ?? "";
+    // A stray mark on its own, like a closing quote after a space, belongs to the word beside it.
+    if (last && !(isWord(piece) && isWord(last))) words[words.length - 1] = last + piece;
+    else words.push(piece);
   }
   return words.filter(Boolean);
 }

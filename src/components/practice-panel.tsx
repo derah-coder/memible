@@ -1,21 +1,15 @@
 import { ArrowRight } from "lucide-react";
 import type { MouseEvent } from "react";
 import { Speaker } from "./icons";
+import type { Result } from "./practice-frame";
 import type { PracticeControls } from "@/hooks/use-practice";
 import { canListen } from "@/lib/listener";
 import { isMissed, slipLine, type Practice } from "@/lib/practice";
 
-export type Result = {
-  /** When it comes back: later today, or the day. */
-  back: string;
-  byHeart: boolean;
-  canFlip: boolean;
-  /** What the button says. */
-  button: string;
-};
+export type SayResult = Result & { canFlip: boolean };
 
 /** How tall the dark panel is at each step. The verse is sized to fit above the tallest one. */
-export function panelHeight(state: Practice, result: Result): number {
+export function panelHeight(state: Practice, result: SayResult): number {
   switch (state.phase) {
     case "asking":
       return 258;
@@ -37,7 +31,7 @@ const keepKeyboard = (event: MouseEvent) => event.preventDefault();
 
 type Props = {
   practice: PracticeControls;
-  result: Result;
+  result: SayResult;
   onNext: () => void;
 };
 

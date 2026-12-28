@@ -44,6 +44,8 @@ type Props = {
   others: Verse[];
   today: Date;
   level: Level;
+  /** Part way through this verse, and the next go is tapped, so there is no help to name. */
+  isTapped: boolean;
   onLevel: (level: Level) => void;
   onPick: (verse: Verse) => void;
   onStart: () => void;
@@ -129,7 +131,7 @@ export function HomeScreen(props: Props) {
             onChange={props.onLevel}
           />
           <button type="button" className="gold-button" onClick={props.onStart}>
-            {sayIt[level]}
+            {props.isTapped ? "Keep going" : sayIt[level]}
           </button>
         </article>
       </section>

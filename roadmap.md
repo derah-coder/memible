@@ -1,7 +1,9 @@
 # Memible
 
 - [x] Say, type, hear or check a verse, with four levels of help
-- [x] Verses return in the same sitting, with less help each time, and "Keep going" after
+- [x] Each verse several times in a row, once more at the end, and "Keep going" after
+- [x] Ten kinds of exercise, so no two goes are the same
+- [x] Sounds for getting it right, with a switch
 - [x] One tap to start a card
 - [x] Show the word that was different, and fix just that part
 - [x] Verses come back on the return days, and sooner after a miss
@@ -21,4 +23,5 @@
 
 - [x] Create one private backup per signed-in person
 - [x] Allow email sign-in and new sign-ups; turn off Google
+- [x] Finish with the link in the email too, for as long as it has no code
 - [ ] Show the 6-digit code in both sign-in emails (waiting for a sender domain)

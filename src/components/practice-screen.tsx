@@ -1,33 +1,24 @@
-import { Check, Eye, Mic, MicOff, X } from "lucide-react";
+import { Check, Eye, Mic, MicOff } from "lucide-react";
 import { useEffect, type CSSProperties } from "react";
 import { LevelPicker } from "./level-picker";
 import { HalfSun, type RayTone } from "./memible-art";
-import { panelHeight, PracticePanel, type Result } from "./practice-panel";
+import { CardEdges, edgesFor, PracticeTop, resultOf } from "./practice-frame";
+import { panelHeight, PracticePanel, type SayResult } from "./practice-panel";
 import { Speaker } from "./icons";
 import { VerseWords, type WordLook } from "./verse-words";
 import { usePractice } from "@/hooks/use-practice";
 import { useVisibleHeight } from "@/hooks/use-visible-height";
-import { backLabel } from "@/lib/days";
+import type { SayIt } from "@/lib/exercises";
 import { covered, isMissed, lineFor, type Practice, type Way } from "@/lib/practice";
 import type { Level } from "@/lib/schedule";
 import type { Outcome } from "@/lib/sitting";
-import { leftLabel } from "@/lib/turns";
+import { playSound } from "@/lib/sounds";
 import type { Verse } from "@/lib/verses";
-
-const MOST_EDGES = 4;
-
-/** When the next card is the same verse again. */
-const AGAIN: Record<Level, string> = {
-  Read: "Read it once more",
-  Gaps: "Again, with gaps",
-  Letters: "Again, with first letters",
-  Memory: "Again, from memory",
-};
 
 type Props = {
   verse: Verse;
   today: Date;
-  level: Level;
+  how: SayIt;
   suggested: Level;
   way: Way;
   listens: boolean;
@@ -61,33 +52,28 @@ export function PracticeScreen(props: Props) {
     // Only when the answer changes, not whenever something else is saved.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isDone, missed, state.level]);
+  useEffect(() => {
+    if (phase === "slip") playSound("slip");
+  }, [phase]);
 
   const good = props.outcome(false, state.level);
   const sooner = props.outcome(true, state.level);
   const mine = missed ? sooner : good;
-  let back = backLabel(mine.due, today);
-  if (mine.now) back = AGAIN[mine.now];
-  else if (mine.again) back = "Again in a bit";
-  else if (mine.left === 0 && mine.today > 0) back = leftLabel(mine.today);
-  const result: Result = {
-    back,
-    byHeart: isByHeart(mine),
+  const result: SayResult = {
+    ...resultOf(mine, today),
     // Nothing to correct when both answers lead to the same place, or when it was only read.
     canFlip:
       (good.due !== sooner.due || good.today !== sooner.today || good.left !== sooner.left) &&
       !state.fixed &&
       (missed || state.level !== "Read"),
-    button: mine.now ? "Keep going" : mine.left > 0 ? "Next card" : "Finish",
   };
   const tallest = Math.max(
-    panelHeight({ ...state, phase: "done" }, { ...result, byHeart: isByHeart(good) }),
+    panelHeight({ ...state, phase: "done" }, { ...result, byHeart: resultOf(good, today).byHeart }),
     panelHeight({ ...state, phase: "slip" }, result),
     // The first time, it asks before it listens.
     props.listens ? 0 : panelHeight({ ...state, phase: "asking" }, result),
   );
-  const edges = Math.min(MOST_EDGES, left - 1);
-  const total = right + left;
-  const done = right + (phase === "done" && !missed ? 1 : 0);
+  const edges = edgesFor(left);
   const choosing =
     !state.fixing &&
     state.trouble !== "loud" &&
@@ -99,28 +85,11 @@ export function PracticeScreen(props: Props) {
 
   return (
     <div className={`practice phase-${phase}`}>
-      <header className="practice-top">
-        <button
-          type="button"
-          className="close"
-          aria-label="Back to today’s cards"
-          onClick={props.onClose}
-        >
-          <X size={26} strokeWidth={2.6} />
-        </button>
-        {total > 1 && (
-          <span
-            className="sitting"
-            role="progressbar"
-            aria-label="Today’s practice"
-            aria-valuemin={0}
-            aria-valuemax={total}
-            aria-valuenow={done}
-          >
-            <i style={{ width: `${(100 * done) / total}%` }} />
-          </span>
-        )}
-      </header>
+      <PracticeTop
+        done={right + (isDone && !missed ? 1 : 0)}
+        total={right + left}
+        onClose={props.onClose}
+      />
       <h1>{verse.reference}</h1>
       <div className="practice-sub">
         {choosing ? (
@@ -139,15 +108,7 @@ export function PracticeScreen(props: Props) {
       />
       <div className="deck" style={{ "--edges": edges } as CSSProperties}>
         {phase !== "typing" && <Sun state={state} onTap={practice.tapSun} />}
-        {phase !== "typing" &&
-          Array.from({ length: edges }, (_, i) => (
-            <span
-              key={i}
-              className={`edge edge-${MOST_EDGES - edges + i + 1}`}
-              style={{ "--at": i } as CSSProperties}
-              aria-hidden="true"
-            />
-          ))}
+        {phase !== "typing" && <CardEdges count={edges} />}
         <PracticePanel
           practice={practice}
           result={result}
@@ -159,11 +120,6 @@ export function PracticeScreen(props: Props) {
       </div>
     </div>
   );
-}
-
-/** Said only once it is really over for the day. */
-function isByHeart(outcome: Outcome): boolean {
-  return outcome.byHeart && !outcome.again && outcome.today === 0;
 }
 
 function lookOf(state: Practice, i: number): WordLook {

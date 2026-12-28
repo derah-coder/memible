@@ -17,7 +17,8 @@ import {
   type Level,
   type Review,
 } from "./schedule";
-import { inTurn, nextLevel, saidToday, takeTurn, turnsOn } from "./turns";
+import { levelOf, nextExercise, type Exercise } from "./exercises";
+import { inTurn, saidToday, takeTurn, turnsLeft, turnsOn } from "./turns";
 import type { Bundle, Verse } from "./verses";
 import { wordsOf } from "./words";
 
@@ -210,10 +211,19 @@ function isShortDay(progress: Progress, id: string, today: Date): boolean {
   return progress.welcome?.day === dayKey(today) && progress.welcome.ids.includes(id);
 }
 
-/** Today's suggestion. After a long break it is one level easier. */
-export function levelFor(progress: Progress, verse: Verse, today: Date): Level {
+/** How the verse is practised if its card is opened now. */
+export function exerciseFor(progress: Progress, verse: Verse, today: Date): Exercise {
   const turns = turnsOn(verse, today);
-  if (turns) return nextLevel(turns);
+  return turns ? nextExercise(verse, turns) : firstLevel(progress, verse, today);
+}
+
+/** The help it comes with. */
+export function levelFor(progress: Progress, verse: Verse, today: Date): Level {
+  return levelOf[exerciseFor(progress, verse, today)];
+}
+
+/** Each day starts with a real try. After a long break it is one level easier. */
+function firstLevel(progress: Progress, verse: Verse, today: Date): Level {
   const tried = verse.lastSaid !== "";
   if (verse.old && !tried) return "Memory";
   // Three weeks apart means it was known by heart last time, however few days it took.
@@ -251,6 +261,8 @@ export function finishVerse(
   missed: boolean,
   today: Date,
   used?: Level,
+  /** Tapping isn't saying, so those words aren't counted. */
+  aloud = true,
 ): Finished {
   const verse = progress.verses.find((one) => one.id === id);
   if (!verse) return { progress };
@@ -258,7 +270,7 @@ export function finishVerse(
   const suggested = levelFor(progress, verse, today);
   const turns = { missed, level: used ?? suggested, suggested };
   const said = verse.lastSaid === todayKey ? verse.said : verse.said + 1;
-  const words = wordsOf(verse.text).length;
+  const words = aloud ? wordsOf(verse.text).length : 0;
   let next = change(progress, id, {
     ...reviewFor(progress, verse, missed, today),
     said,
@@ -272,7 +284,14 @@ export function finishVerse(
     queue: next.queue.filter((one) => one !== id),
     wordsByDay: { ...next.wordsByDay, [todayKey]: (next.wordsByDay[todayKey] ?? 0) + words },
   };
-  const joined = said >= LEARNED ? join(next, id, today) : undefined;
+  // The passage waits until all of its verses are done for the day, so it doesn't cut the
+  // practice short. If that never happened, it joins the next time one of them is said.
+  const isLate = verse.said >= LEARNED && verse.lastSaid !== todayKey;
+  const isBusy = bundleOf(next, id)?.verseIds.some((one) => {
+    const other = next.verses.find((each) => each.id === one);
+    return other && !(isLate && one === id) && turnsLeft(other, today) > 0;
+  });
+  const joined = said >= LEARNED && !isBusy ? join(next, id, today) : undefined;
   if (joined) next = joined.progress;
   const learned = verse.said < LEARNED && said >= LEARNED;
   if (learned) next = openNext(next, dayKey(shiftDays(today, 1)), todayKey);

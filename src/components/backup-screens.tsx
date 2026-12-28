@@ -1,5 +1,5 @@
 import { Check, ChevronLeft } from "lucide-react";
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Book, Sunrise } from "./memible-art";
 import { Sheet } from "./ui-kit";
 import type { BackupControls } from "@/hooks/use-backup";
@@ -25,9 +25,10 @@ function sayTrouble(error: unknown, isCode = false): string {
   }
 }
 
-/** The way in: an email, then the 6 numbers sent to it. */
+/** The way in: an email, then the link or the 6 numbers in what was sent to it. */
 function EmailSteps(props: {
   backup: BackupControls;
+  from: "backup" | "restore";
   /** Verses on the cards behind the form. None leaves them blank. */
   names: string[];
   title: ReactNode;
@@ -63,7 +64,7 @@ function EmailSteps(props: {
       setTold("That doesn’t look like an email.");
       return;
     }
-    void tryTo(() => backup.send(address));
+    void tryTo(() => backup.send(address, props.from));
   };
   const enter = (typed: string) => {
     const next = typed.replace(/\D/g, "").slice(0, DIGITS);
@@ -72,6 +73,14 @@ function EmailSteps(props: {
       void tryTo(() => props.onCode(sentTo, next), true);
     } else if (next) setTold("");
   };
+  // Back from the link in the email: there is nothing left to type.
+  const linkedTo = backup.linked ? sentTo : undefined;
+  const finished = useRef(false);
+  useEffect(() => {
+    if (!linkedTo || finished.current) return;
+    finished.current = true;
+    void tryTo(() => props.onCode(linkedTo, ""), true);
+  });
   const changeEmail = () => {
     setCode("");
     setTold("");
@@ -94,9 +103,10 @@ function EmailSteps(props: {
         <section>
           <h1>Check your email</h1>
           <p>
-            We sent 6 numbers to
+            Tap the link we sent to
             <strong>{sentTo}</strong>
           </p>
+          <p className="or-code">or type its 6 numbers</p>
           <div className="code">
             {Array.from({ length: DIGITS }, (_, i) => (
               <span key={i} className={i === code.length ? "is-next" : ""} aria-hidden="true">
@@ -124,7 +134,7 @@ function EmailSteps(props: {
               disabled={busy}
               onClick={() =>
                 void tryTo(async () => {
-                  await backup.send(sentTo);
+                  await backup.send(sentTo, props.from);
                   setCode("");
                   setTold("Sent again.");
                 })
@@ -202,6 +212,7 @@ export function KeepScreen(props: {
   return (
     <EmailSteps
       backup={backup}
+      from="backup"
       names={inOrder(progress, today).map(({ reference }) => reference)}
       title={
         <>
@@ -289,6 +300,7 @@ export function RestoreScreen(props: {
   return (
     <EmailSteps
       backup={backup}
+      from="restore"
       names={[]}
       title={
         <>

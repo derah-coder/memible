@@ -40,6 +40,10 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.backup .or-code {
+  margin-top: 18px;
+  color: var(--ink);
+}
 .email {
   display: block;
   width: 100%;

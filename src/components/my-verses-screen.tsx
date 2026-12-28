@@ -6,6 +6,7 @@ import { backLabel, capitalize, dateLabel, dayKey, monthLabel } from "@/lib/days
 import { bundleOf, nameIn, type Progress } from "@/lib/plan";
 import { isByHeart, isWaiting } from "@/lib/schedule";
 import type { Verse } from "@/lib/verses";
+import { playSound, setSounds, soundsOn } from "@/lib/sounds";
 import { getReady, readAloud } from "@/lib/voice";
 import { wordsOf } from "@/lib/words";
 
@@ -120,6 +121,7 @@ export function MyVersesScreen(props: Props) {
           </section>
         )}
         {verses.length === 0 && <p className="no-verses">No verses yet.</p>}
+        <SoundSwitch />
       </div>
       {open && (
         <VerseSheet
@@ -135,6 +137,22 @@ export function MyVersesScreen(props: Props) {
         />
       )}
     </div>
+  );
+}
+
+/** The little sounds for getting something right. */
+function SoundSwitch() {
+  const [on, setOn] = useState(soundsOn);
+  const change = () => {
+    setSounds(!on);
+    setOn(!on);
+    if (!on) playSound("right");
+  };
+  return (
+    <button type="button" className="sound-switch" role="switch" aria-checked={on} onClick={change}>
+      Sounds
+      <span aria-hidden="true">{on ? "On" : "Off"}</span>
+    </button>
   );
 }
 

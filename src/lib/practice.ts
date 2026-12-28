@@ -1,4 +1,5 @@
 /** Saying one verse, step by step. No browser here, so every path can be tested. */
+import { coveredBy, levelOf, type SayIt } from "./exercises";
 import { matchSpeech, type Match } from "./match";
 import { levels, type Level } from "./schedule";
 import { bareWord, hiddenWords, plainWord, wordsOf } from "./words";
@@ -22,6 +23,10 @@ export type Practice = {
   words: string[];
   level: Level;
   suggested: Level;
+  /** The words to leave out, when that isn't simply what the level leaves out. */
+  hidden: number[] | undefined;
+  /** What to do, until something has been said. */
+  task: string;
   phase: Phase;
   /** Words done so far. */
   said: number;
@@ -74,11 +79,14 @@ export type Action =
   | { type: "wasRight" }
   | { type: "flip" };
 
-export function startPractice(text: string, level: Level, suggested: Level, way: Way): Practice {
+export function startPractice(text: string, how: SayIt, suggested: Level, way: Way): Practice {
+  const words = wordsOf(text);
   const blank: Practice = {
-    words: wordsOf(text),
-    level,
+    words,
+    level: levelOf[how],
     suggested,
+    hidden: coveredBy(words, how),
+    task: TASK[how],
     phase: way === "check" ? "checking" : "ready",
     said: 0,
     begun: false,
@@ -102,7 +110,8 @@ export function startPractice(text: string, level: Level, suggested: Level, way:
 
 /** The words that are covered, whether or not they have been said yet. */
 export function covered(state: Practice): Set<number> {
-  return state.fixing ? new Set(state.fixing) : hiddenWords(state.words, state.level);
+  if (state.fixing) return new Set(state.fixing);
+  return state.hidden ? new Set(state.hidden) : hiddenWords(state.words, state.level);
 }
 
 /** The words to be said this time: all of them, or only the part being fixed. */
@@ -198,7 +207,15 @@ export function practise(state: Practice, action: Action): Practice {
   switch (action.type) {
     case "level": {
       if (state.phase === "done" || state.phase === "slip") return state;
-      const next = { ...state, level: action.level, typed: "", wrong: false };
+      const { level } = action;
+      const next = {
+        ...state,
+        level,
+        hidden: undefined,
+        task: TASK[level],
+        typed: "",
+        wrong: false,
+      };
       if (state.phase !== "typing") return next;
       return { ...next, said: skipShown(next, state.begun ? state.said : 0) };
     }
@@ -317,17 +334,20 @@ export function isMissed(state: Practice): boolean {
   return state.missed ?? (state.helped.length > 0 || state.eased);
 }
 
-const HOW: Record<Level, string> = {
+const TASK: Record<SayIt, string> = {
   Read: "Read it out loud",
-  Gaps: "With gaps",
-  Letters: "With first letters",
-  Memory: "From memory",
+  Gaps: "Say it with the missing words",
+  Other: "Say it with the missing words",
+  Ending: "Say it. The end is missing.",
+  Beginning: "Say it. The start is missing.",
+  Letters: "Say it from the first letters",
+  Memory: "Say it from memory",
 };
 
 /** The one quiet line under the reference: how they are saying it, then how it went. */
 export function lineFor(state: Practice): string {
   const count = state.words.length;
-  const how = HOW[state.level];
+  const how = state.task;
   if (state.phase === "hearing") return "Listen, then say it";
   if (state.trouble === "loud") return "It’s too loud to hear you";
   if (state.phase === "listening" && state.heard && !state.begun) return "Your turn";

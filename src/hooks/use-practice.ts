@@ -2,7 +2,9 @@ import { useCallback, useEffect, useLayoutEffect, useReducer, useRef } from "rea
 import { flushSync } from "react-dom";
 import { canListen, Listener } from "@/lib/listener";
 import { follow, practise, startPractice, type Way } from "@/lib/practice";
+import type { SayIt } from "@/lib/exercises";
 import type { Level } from "@/lib/schedule";
+import { hushSounds } from "@/lib/sounds";
 import type { Verse } from "@/lib/verses";
 import { getReady, readAloud } from "@/lib/voice";
 
@@ -15,7 +17,7 @@ const LONGEST = 60_000;
 
 type Options = {
   verse: Pick<Verse, "id" | "version" | "text">;
-  level: Level;
+  how: SayIt;
   suggested: Level;
   way: Way;
   /** They already said yes to listening. */
@@ -30,7 +32,7 @@ type Options = {
 /** Connects the steps in lib/practice.ts to the microphone and the reading voice. */
 export function usePractice(options: Options) {
   const [state, dispatch] = useReducer(practise, options, (first) =>
-    startPractice(first.verse.text, first.level, first.suggested, first.way),
+    startPractice(first.verse.text, first.how, first.suggested, first.way),
   );
   const latest = useRef({ state, options });
   useEffect(() => {
@@ -92,6 +94,7 @@ export function usePractice(options: Options) {
   /** `byItself` is after a reading, when there was no tap and a phone may say no. */
   const listen = (byItself = false) => {
     quiet();
+    hushSounds();
     listener.current ??= new Listener({
       heard: (text) => {
         dispatch({ type: "heard", text });

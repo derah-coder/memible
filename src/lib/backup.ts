@@ -22,8 +22,8 @@ export type Backup = {
   edits?: number;
   /** Already asked once, so never again. */
   asked?: boolean;
-  /** A code was sent here. Reading the email can make a phone reload the app. */
-  sent?: { to: string; at: number } | undefined;
+  /** An email was sent here, from this screen. Reading it can make a phone reload the app. */
+  sent?: { to: string; at: number; from?: "backup" | "restore" } | undefined;
   /** The online side is set up. */
   ready?: boolean;
 };

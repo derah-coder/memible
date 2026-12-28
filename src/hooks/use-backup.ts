@@ -4,12 +4,15 @@ import {
   isBackupKey,
   mergeProgress,
   readBackup,
+  waitingFor,
   writeBackup,
   type Backup,
 } from "@/lib/backup";
 import {
   BackupError,
+  cameFromEmail,
   deleteCopy,
+  emailFromLink,
   enterCode,
   isCloudReady,
   leaveCloud,
@@ -33,11 +36,14 @@ export function useBackup(
   progress: Progress | null,
   adopt: (next: Progress) => Progress,
   isReal: boolean,
+  /** Back from the link in the email. The screen it was sent from finishes, if there is one. */
+  onLink: (from: "backup" | "restore" | undefined) => void,
 ) {
   const [backup, setBackup] = useState(readBackup);
-  const latest = useRef({ progress, adopt });
+  const [linked, setLinked] = useState(false);
+  const latest = useRef({ progress, adopt, onLink });
   useEffect(() => {
-    latest.current = { progress, adopt };
+    latest.current = { progress, adopt, onLink };
   });
   const change = useCallback((patch: Partial<Backup>) => {
     const next = { ...readBackup(), ...patch }; // Another tab may have changed it.
@@ -112,13 +118,33 @@ export function useBackup(
     };
   }, [syncQuietly]);
 
+  const opened = useRef(false);
+  const openLink = useCallback(async () => {
+    if (!cameFromEmail || opened.current) return;
+    opened.current = true;
+    const from = await emailFromLink().catch(() => undefined);
+    const mine = readBackup();
+    if (from && from === mine.email) return; // Tapped once more. It was already on.
+    if (from && !mine.email && from === waitingFor(mine)) {
+      setLinked(true);
+      latest.current.onLink(mine.sent?.from ?? "backup");
+      return;
+    }
+    // Somebody else's, or not from here. This phone's verses mustn't end up in their copy.
+    if (from) {
+      if (mine.email) change(STOPPED);
+      await leaveCloud().catch(() => undefined);
+    }
+    latest.current.onLink(undefined);
+  }, [change]);
+
   const isOpen = isReal && progress !== null;
   useEffect(() => {
     if (!isOpen) return;
     if (!readBackup().email && !readBackup().ready) {
       void isCloudReady().then((ready) => ready && change({ ready }));
     }
-    syncQuietly();
+    void openLink().then(syncQuietly);
     const onStorage = (event: StorageEvent) => {
       if (isBackupKey(event.key)) setBackup(readBackup());
     };
@@ -131,12 +157,14 @@ export function useBackup(
       window.removeEventListener("online", syncQuietly);
       window.removeEventListener("storage", onStorage);
     };
-  }, [isOpen, syncQuietly, change]);
+  }, [isOpen, syncQuietly, change, openLink]);
 
   return {
     ...backup,
     isReady: isReal && (backup.ready === true || backup.email !== undefined),
     change,
+    /** Signed in by the link in the email, so there is no code to type. */
+    linked,
     /** Call after every save. */
     changed: (next: Progress) => {
       if (!isReal) return;
@@ -147,9 +175,10 @@ export function useBackup(
       clearTimeout(timer.current);
       timer.current = setTimeout(syncQuietly, PAUSE);
     },
-    send: async (email: string) => {
+    send: async (email: string, from: "backup" | "restore") => {
       await sendCode(email);
-      change({ sent: { to: email, at: Date.now() } });
+      setLinked(false);
+      change({ sent: { to: email, at: Date.now(), from } });
     },
     /** Turns backup on. If this email already has verses, both sets are kept. */
     keep: async (email: string, code: string) => {

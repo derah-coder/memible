@@ -340,6 +340,55 @@
   background: var(--sun);
   color: var(--ink);
 }
+/* Words to tap. They keep their places, so a thumb can stay where it is. */
+.options {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.options button {
+  height: 56px;
+  padding: 0 8px;
+  border-radius: 13px;
+  background: var(--white);
+  color: var(--ink);
+  font-size: 17px;
+  line-height: 1.15;
+  font-weight: 800;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.options .is-right {
+  background: var(--sun);
+  animation: pop 0.3s ease-out;
+}
+.options .is-wrong {
+  background: var(--blue);
+  color: var(--blue-soft);
+  animation: shake 0.3s ease-out;
+}
+.tapping .sun-button {
+  cursor: default;
+}
+.phase-done .sun-mark svg {
+  animation: pop 0.35s ease-out;
+}
+@keyframes pop {
+  0% {
+    transform: scale(0.8);
+  }
+  60% {
+    transform: scale(1.1);
+  }
+}
+@keyframes shake {
+  25% {
+    transform: translateX(-6px);
+  }
+  75% {
+    transform: translateX(6px);
+  }
+}
 .bars {
   display: flex;
   align-items: center;

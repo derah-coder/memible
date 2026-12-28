@@ -1,6 +1,7 @@
 /** Which card comes next, and how far along a sitting is. */
 import { daysBetween } from "./days";
-import { finishVerse, levelFor, todaysCards, type Progress } from "./plan";
+import type { Exercise } from "./exercises";
+import { exerciseFor, finishVerse, todaysCards, type Progress } from "./plan";
 import { BY_HEART, isWaiting, type Level } from "./schedule";
 import { moreCards, turnsLeft, turnsOn } from "./turns";
 import type { Verse } from "./verses";
@@ -30,7 +31,9 @@ export function startSitting(
   day: Date,
   level?: Level,
 ): Sitting {
-  const right = kind === "today" ? rightToday(progress, day) : 0;
+  const mine =
+    kind === "one" ? progress.verses.filter((verse) => verse.id === id) : progress.verses;
+  const right = kind === "more" ? 0 : rightToday(mine, day);
   return { kind, id, turn: 0, rest: [], again: [], right, day, ...(level ? { level } : {}) };
 }
 
@@ -62,9 +65,10 @@ export function finishCard(
   sitting: Sitting,
   missed: boolean,
   level: Level,
+  aloud = true,
 ): After {
   const today = sitting.day;
-  const finished = finishVerse(progress, sitting.id, missed, today, level);
+  const finished = finishVerse(progress, sitting.id, missed, today, level, aloud);
   const next = nextCard(finished.progress, sitting, missed);
   return { ...finished, ...(next ? { next } : {}) };
 }
@@ -84,7 +88,10 @@ function nextCard(progress: Progress, now: Sitting, missed: boolean): Sitting | 
   const { level: _level, ...before } = now;
   const sitting = { ...before, right: before.right + (missed ? 0 : 1) };
   const turn = sitting.turn + 1;
-  if (sitting.kind === "one") return undefined;
+  if (sitting.kind === "one") {
+    const verse = progress.verses.find(({ id }) => id === sitting.id);
+    return verse && turnsLeft(verse, sitting.day) > 0 ? { ...sitting, turn } : undefined;
+  }
   if (sitting.kind === "today") {
     const id = todaysCards(progress, sitting.day)[0]?.id;
     return id === undefined ? undefined : { ...sitting, id, turn };
@@ -110,8 +117,8 @@ export type Outcome = {
   again: boolean;
   /** How many more times it is to be said today, whatever the sitting. */
   today: number;
-  /** It is the very next card, with this much help. */
-  now: Level | undefined;
+  /** It is the very next card, practised this way. */
+  now: Exercise | undefined;
   /** The day it comes back. */
   due: string;
   byHeart: boolean;
@@ -133,13 +140,13 @@ export function outcomeOf(
   const again =
     verse !== undefined &&
     next !== undefined &&
-    (next.kind === "today"
-      ? turnsLeft(verse, today) > 0
-      : [next.id, ...next.rest].includes(verse.id));
+    (next.kind === "more"
+      ? [next.id, ...next.rest].includes(verse.id)
+      : turnsLeft(verse, today) > 0);
   return {
     again,
     today: verse ? turnsLeft(verse, today) : 0,
-    now: again && next.id === verse.id ? levelFor(after.progress, verse, today) : undefined,
+    now: again && next.id === verse.id ? exerciseFor(after.progress, verse, today) : undefined,
     due: (verse ?? after.joined)?.due ?? "",
     byHeart: verse !== undefined && verse.step >= BY_HEART,
     left: next ? cardsLeft(after.progress, next) : 0,
@@ -149,19 +156,21 @@ export function outcomeOf(
 /** Cards still to say, with the one on screen. */
 export function cardsLeft(progress: Progress, sitting: Sitting): number {
   const today = sitting.day;
-  if (sitting.kind === "one") return 1;
   if (sitting.kind === "more") return sitting.rest.length + 1;
+  const isOne = sitting.kind === "one";
   return progress.verses.reduce((sum, verse) => {
+    if (isOne && verse.id !== sitting.id) return sum;
     if (verse.id !== sitting.id) return sum + turnsLeft(verse, today);
-    // One started early isn't due yet, so its goal is counted as if it were.
-    const early = verse.lastSaid === "" && !isWaiting(verse) ? { ...verse, due: "0" } : verse;
+    // A new one started early isn't due yet, so its goal is counted as if it were.
+    const isNew = verse.lastSaid === "" && (!verse.old || isWaiting(verse));
+    const early = isNew ? { ...verse, due: "0" } : verse;
     return sum + Math.max(1, turnsLeft(early, today));
   }, 0);
 }
 
 /** Cards said right earlier today, for picking up where it was left. */
-function rightToday(progress: Progress, today: Date): number {
-  return progress.verses.reduce((sum, verse) => {
+function rightToday(verses: Verse[], today: Date): number {
+  return verses.reduce((sum, verse) => {
     const turns = turnsOn(verse, today);
     return sum + (turns ? Math.min(turns.right, turns.of) : 0);
   }, 0);
