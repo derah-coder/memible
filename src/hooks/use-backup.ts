@@ -18,10 +18,12 @@ import {
   enterCode,
   isCloudReady,
   leaveCloud,
+  linkWorked,
   readCopy,
   sendCode,
   syncCopy,
 } from "@/lib/cloud";
+import { readLinkCode } from "@/lib/link-code";
 import type { Progress } from "@/lib/plan";
 
 /** Waits for a pause in the saving, so a sitting isn't sent word by word. */
@@ -38,11 +40,15 @@ export function useBackup(
   progress: Progress | null,
   adopt: (next: Progress) => Progress,
   isReal: boolean,
-  /** Back from the link in the email. The screen it was sent from finishes, if there is one. */
-  onLink: (from: "backup" | "restore" | undefined) => void,
+  /**
+   * Back from the link in the email. The screen it was sent from finishes. When that isn't here,
+   * there are numbers to take there, or nothing if the link didn't work.
+   */
+  onLink: (to: "backup" | "restore" | "numbers" | undefined) => void,
 ) {
   const [backup, setBackup] = useState(readBackup);
   const [linked, setLinked] = useState(false);
+  const [numbers, setNumbers] = useState<string | undefined>();
   const latest = useRef({ progress, adopt, onLink });
   useEffect(() => {
     latest.current = { progress, adopt, onLink };
@@ -127,18 +133,22 @@ export function useBackup(
     opened.current = true;
     const from = await emailFromLink().catch(() => undefined);
     const mine = readBackup();
-    if (from && from === mine.email) return; // Tapped once more. It was already on.
+    const isOn = from !== undefined && from === mine.email;
+    if (isOn && !linkWorked) return; // Tapped once more. It was already on.
     if (from && !mine.email && from === waitingFor(mine)) {
       setLinked(true);
       latest.current.onLink(mine.sent?.from ?? "backup");
       return;
     }
-    // Somebody else's, or not from here. This phone's verses mustn't end up in their copy.
-    if (from) {
+    // Not asked for here, but in another browser or in the app on the home screen.
+    const code = from && linkWorked ? await readLinkCode().catch(() => undefined) : undefined;
+    // This phone's verses mustn't end up in somebody else's copy.
+    if (from && !isOn) {
       if (mine.email) change(STOPPED);
       await leaveCloud().catch(() => undefined);
     }
-    latest.current.onLink(undefined);
+    setNumbers(code);
+    if (code || !isOn) latest.current.onLink(code ? "numbers" : undefined);
   }, [change]);
 
   const isOpen = isReal && progress !== null;
@@ -168,6 +178,8 @@ export function useBackup(
     change,
     /** Signed in by the link in the email, so there is no code to type. */
     linked,
+    /** To type in the app that asked for the link that opened here. */
+    numbers,
     /** Call after every save. */
     changed: (next: Progress) => {
       if (!isReal) return;

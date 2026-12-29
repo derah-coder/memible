@@ -5,6 +5,7 @@
   background: var(--sky);
   text-align: center;
   overflow: hidden;
+  overflow: clip; /* Phones still scroll a hidden one, to bring the field above the keyboard. */
 }
 .backup-bar {
   flex: none;
@@ -87,6 +88,9 @@
 .code:focus-within .is-next {
   border-color: var(--ink);
 }
+.code.is-shown {
+  margin-bottom: 22px;
+}
 /* One real field lies over the six boxes, so pasting and the phone's own code tip work. */
 .code input {
   position: absolute;
@@ -113,13 +117,15 @@
 /* The cards slide into a Bible at the bottom. */
 .backup-cards {
   position: relative;
+  display: flex;
+  flex-direction: column;
   flex: 1;
   min-height: 0;
   margin: min(58px, 5vh) 20px 0;
 }
 .backup-cards > span {
   --tuck: 70px;
-  display: block;
+  flex: none;
   height: calc(min(54px, 6.4vh) + var(--tuck));
   margin-bottom: calc(-1 * var(--tuck));
   padding: 0 20px;
@@ -140,7 +146,10 @@
   background: var(--blue-mid);
 }
 .backup-cards > span:nth-child(5) {
-  height: 100%;
+  flex: 1;
+  height: auto;
+  min-height: 0;
+  margin: 0;
   background: var(--blue);
   color: var(--white);
 }

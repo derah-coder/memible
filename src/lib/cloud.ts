@@ -60,12 +60,16 @@ function checkAnswer(error: Failure | null): void {
 }
 
 /**
- * Whether the email shows 6 numbers to type, next to its link. It can't until Lovable sends it from
- * a domain of our own. Then this is all there is to change.
+ * Opened from the home screen of an iPhone or a Mac. A link in an email never opens there but in
+ * the browser, which can't reach what the app keeps.
  */
-export const EMAIL_HAS_CODE: boolean = false;
+export function isApart(): boolean {
+  const { standalone, vendor } = navigator as Navigator & { standalone?: boolean };
+  const isApp = window.matchMedia("(display-mode: standalone)").matches;
+  return standalone === true || (isApp && vendor.startsWith("Apple"));
+}
 
-/** The email has a link to tap, and maybe a code to type: that is set up in Lovable. */
+/** The email has a link to tap. It can't show a code too until there is a sender domain. */
 export async function sendCode(email: string): Promise<void> {
   const { error } = await supabase.auth.signInWithOtp({
     email,
@@ -77,6 +81,8 @@ export async function sendCode(email: string): Promise<void> {
 /** Opened from that link. Read once at the start, because signing in clears it from the address. */
 export const cameFromEmail =
   typeof location !== "undefined" && /[#&](access_token|error_code)=/.test(location.hash);
+/** The link worked. One that was used before doesn't. */
+export const linkWorked = cameFromEmail && location.hash.includes("access_token=");
 
 /** Whose link it was, or nothing when it no longer works. */
 export async function emailFromLink(): Promise<string | undefined> {

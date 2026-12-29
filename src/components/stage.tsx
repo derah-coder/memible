@@ -12,6 +12,7 @@ const DEPTH: Record<string, number> = {
   old: 1,
   restore: 1,
   backup: 1,
+  numbers: 1,
   impact: 1,
   add: 2,
   bundle: 3,

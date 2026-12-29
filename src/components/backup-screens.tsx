@@ -5,7 +5,7 @@ import { RowText } from "./rows";
 import { Sheet } from "./ui-kit";
 import type { BackupControls } from "@/hooks/use-backup";
 import { countVerses, waitingFor } from "@/lib/backup";
-import { BackupError, EMAIL_HAS_CODE } from "@/lib/cloud";
+import { BackupError, isApart } from "@/lib/cloud";
 import { capitalize, dateLabel, dayKey } from "@/lib/days";
 import type { Progress } from "@/lib/plan";
 import { comingVerses, dueVerses } from "@/lib/schedule";
@@ -26,7 +26,19 @@ function sayTrouble(error: unknown, refused = "That didn’t work. Try again."):
   }
 }
 
-/** The way in: an email, then the link in what was sent to it, or its 6 numbers. */
+/** Verses on cards that slide into a Bible. */
+function Cards({ names }: { names: string[] }) {
+  return (
+    <div className="backup-cards" aria-hidden="true">
+      {Array.from({ length: STACK }, (_, i) => (
+        <span key={i}>{names[i]}</span>
+      ))}
+      <Book />
+    </div>
+  );
+}
+
+/** The way in: an email, then the link in it. Opened elsewhere, that link gives 6 numbers. */
 function EmailSteps(props: {
   backup: BackupControls;
   from: "backup" | "restore";
@@ -46,6 +58,7 @@ function EmailSteps(props: {
   // One that was sent to before, but never finished.
   const [email, setEmail] = useState(backup.sent?.to ?? "");
   const [code, setCode] = useState("");
+  const [hasNumbers, setHasNumbers] = useState(isApart);
   const [busy, setBusy] = useState(false);
   const [told, setTold] = useState("");
 
@@ -100,7 +113,7 @@ function EmailSteps(props: {
             <button type="button" className="close" aria-label="Back" onClick={changeEmail}>
               <ChevronLeft size={28} strokeWidth={2.6} />
             </button>
-            {EMAIL_HAS_CODE && onward && (
+            {hasNumbers && onward && (
               <button type="button" className="text-link" disabled={busy} onClick={onward.go}>
                 Later
               </button>
@@ -117,9 +130,9 @@ function EmailSteps(props: {
             Tap the link we sent to
             <strong>{sentTo}</strong>
           </p>
-          {EMAIL_HAS_CODE && (
+          {hasNumbers && (
             <>
-              <p className="or-code">or type its 6 numbers</p>
+              <p className="or-code">then type the 6 numbers it shows</p>
               <div className="code">
                 {Array.from({ length: DIGITS }, (_, i) => (
                   <span key={i} className={i === code.length ? "is-next" : ""} aria-hidden="true">
@@ -127,7 +140,7 @@ function EmailSteps(props: {
                   </span>
                 ))}
                 <input
-                  aria-label="The 6 numbers from the email"
+                  aria-label="The 6 numbers"
                   type="text"
                   inputMode="numeric"
                   autoComplete="one-time-code"
@@ -142,7 +155,7 @@ function EmailSteps(props: {
           <p className="code-told" role="status">
             {busy ? "One moment…" : told}
           </p>
-          {!EMAIL_HAS_CODE && onward && (
+          {!hasNumbers && onward && (
             <button type="button" className="gold-button" disabled={busy} onClick={onward.go}>
               {onward.label}
             </button>
@@ -166,6 +179,11 @@ function EmailSteps(props: {
               Wrong email?
             </button>
           </div>
+          {!hasNumbers && (
+            <button type="button" className="text-link" onClick={() => setHasNumbers(true)}>
+              I have 6 numbers
+            </button>
+          )}
         </section>
       ) : (
         <section>
@@ -190,12 +208,48 @@ function EmailSteps(props: {
           </form>
         </section>
       )}
-      <div className="backup-cards" aria-hidden="true">
-        {Array.from({ length: STACK }, (_, i) => (
-          <span key={i}>{props.names[i]}</span>
-        ))}
-        <Book />
+      <Cards names={props.names} />
+    </div>
+  );
+}
+
+/** The link opened here, but it was asked for in another browser or in the app. */
+export function NumbersScreen(props: { numbers: string; onClose: () => void }) {
+  const { numbers, onClose } = props;
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    await navigator.clipboard.writeText(numbers);
+    setCopied(true);
+  };
+  return (
+    <div className="backup">
+      <div className="backup-bar">
+        <button type="button" className="text-link" onClick={onClose}>
+          Close
+        </button>
       </div>
+      <section>
+        <h1>One more step</h1>
+        <p>
+          Go back to Memible and type these
+          <br />
+          where it says “Check your email”
+        </p>
+        <p className="sr-only">{[...numbers].join(" ")}</p>
+        <div className="code is-shown" aria-hidden="true">
+          {[...numbers].map((digit, i) => (
+            <span key={i}>{digit}</span>
+          ))}
+        </div>
+        <button
+          type="button"
+          className="gold-button"
+          onClick={() => void copy().catch(() => undefined)}
+        >
+          {copied ? "Copied" : "Copy the numbers"}
+        </button>
+      </section>
+      <Cards names={[]} />
     </div>
   );
 }

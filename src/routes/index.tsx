@@ -4,7 +4,7 @@ import { flushSync } from "react-dom";
 import { AddScreen, type Picked } from "@/components/add-screen";
 import { AllDoneScreen, BundleDoneScreen } from "@/components/all-done-screen";
 import { AskScreen, IdeaScreen } from "@/components/ask-screen";
-import { BackupRow, KeepScreen, RestoreScreen } from "@/components/backup-screens";
+import { BackupRow, KeepScreen, NumbersScreen, RestoreScreen } from "@/components/backup-screens";
 import { BundlePreview, BundleProgress } from "@/components/bundle-screen";
 import { HomeScreen } from "@/components/home-screen";
 import { Splash } from "@/components/memible-art";
@@ -74,6 +74,7 @@ const views = [
   "find",
   "backup",
   "restore",
+  "numbers",
   "impact",
 ] as const;
 type View = (typeof views)[number];
@@ -203,8 +204,8 @@ function Index() {
       return opened;
     },
     testing === undefined,
-    (from) => {
-      if (from) void navigate({ to: "/", search: { view: from }, replace: true });
+    (to) => {
+      if (to) void navigate({ to: "/", search: { view: to }, replace: true });
       else setNotice({ text: "That link didn’t work" });
     },
   );
@@ -460,6 +461,7 @@ function Index() {
     (view === "bundle" && !search.bundle && !(named && bundleOf(progress, named.id))) ||
     (view === "first" && !isNew) ||
     ((view === "backup" || view === "restore") && !backup.isReady) ||
+    (view === "numbers" && !backup.numbers) ||
     (view === "impact" && (impact === "notYours" || (!backup.email && !isExample))) ||
     (view === "practice" && isNew);
   const shown: View = isGone ? "home" : view;
@@ -678,6 +680,9 @@ function Index() {
             onClose={card ? goOn : back}
           />
         );
+
+      case "numbers":
+        return <NumbersScreen numbers={backup.numbers ?? ""} onClose={() => swap({})} />;
 
       case "restore":
         return <RestoreScreen backup={backup} progress={progress} today={today} onClose={back} />;

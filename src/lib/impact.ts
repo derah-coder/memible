@@ -3,6 +3,7 @@ import { createServerFn } from "@tanstack/react-start";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { dayKey, shiftDays } from "./days";
+import { provenEmail, type Claims } from "./link-code";
 
 export type Impact = {
   /** The day counting began. Empty before the first one. */
@@ -23,14 +24,10 @@ export type Impact = {
 /** "notYours" for everyone else, "notReady" until the database part is set up. */
 export type ImpactAnswer = Impact | "notYours" | "notReady";
 
-type Claims = { email?: unknown; amr?: unknown };
-
-/** Whether they are the owner. The email has to be proven by a code or a link, not a password. */
-export function isOwner({ email, amr }: Claims, owner: string | undefined): boolean {
+/** Whether they are the owner. */
+export function isOwner(claims: Claims, owner: string | undefined): boolean {
   const wanted = owner?.trim().toLowerCase();
-  if (!wanted || typeof email !== "string" || email.toLowerCase() !== wanted) return false;
-  const methods = Array.isArray(amr) ? (amr as { method?: unknown }[]) : [];
-  return !methods.some(({ method }) => method === "password");
+  return Boolean(wanted) && provenEmail(claims) === wanted;
 }
 
 export const readImpact = createServerFn({ method: "GET" })
