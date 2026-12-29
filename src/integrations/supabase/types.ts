@@ -33,12 +33,71 @@ export type Database = {
         }
         Relationships: []
       }
+      count_days: {
+        Row: {
+          day: string
+          person: string
+          words: number
+        }
+        ComputedFields: never
+        Insert: {
+          day: string
+          person: string
+          words?: number
+        }
+        Update: {
+          day?: string
+          person?: string
+          words?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "count_days_person_fkey"
+            columns: ["person"]
+            isOneToOne: false
+            referencedRelation: "count_people"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      count_people: {
+        Row: {
+          heart: number
+          id: string
+          since: string
+          verses: number
+        }
+        ComputedFields: never
+        Insert: {
+          heart?: number
+          id: string
+          since?: string
+          verses?: number
+        }
+        Update: {
+          heart?: number
+          id?: string
+          since?: string
+          verses?: number
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      count_me: {
+        Args: {
+          p_days: Json
+          p_heart: number
+          p_person: string
+          p_verses: number
+          p_was: string
+        }
+        Returns: undefined
+      }
+      impact: { Args: { p_owner: string; p_today: string }; Returns: Json }
     }
     Enums: {
       [_ in never]: never

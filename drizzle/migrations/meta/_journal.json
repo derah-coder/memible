@@ -8,6 +8,13 @@
       "when": 1798435426653,
       "tag": "0000_create_user_backups",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798521802458,
+      "tag": "0001_create_impact_database",
+      "breakpoints": true
     }
   ]
 }

@@ -32,3 +32,9 @@
 - [x] Allow email sign-in and new sign-ups; turn off Google
 - [x] Finish with the link in the email too, for as long as it has no code
 - [ ] Show the 6-digit code in both sign-in emails (waiting for a sender domain)
+
+## Impact page database
+
+- [ ] Apply the Impact database migration exactly as written
+- [ ] Request the owner email through the secure secrets box
+- [ ] Verify Impact access, email sign-in, and both sign-in emails without changing them
