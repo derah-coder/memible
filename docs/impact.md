@@ -74,14 +74,15 @@ AS $$
     FROM generate_series(7, 0, -1) AS back
   ),
   signed AS (
-    SELECT u.email, u.created_at::date AS joined, (
+    -- Someone who typed an email but never opened what was sent to it isn't confirmed.
+    SELECT u.email, u.created_at::date AS joined, u.email_confirmed_at IS NOT NULL AS confirmed, (
       -- People write their own backup, so anything could be in there.
       SELECT max(day) FROM jsonb_object_keys(
         CASE jsonb_typeof(b.progress->'wordsByDay') WHEN 'object' THEN b.progress->'wordsByDay' END
       ) AS day WHERE day ~ '^\d{4}-\d{2}-\d{2}$'
     ) AS last
     FROM auth.users AS u LEFT JOIN public.backups AS b ON b.user_id = u.id
-    WHERE u.email_confirmed_at IS NOT NULL AND u.id <> p_owner
+    WHERE u.email IS NOT NULL AND u.id <> p_owner
   )
   SELECT jsonb_build_object(
     'since', (SELECT min(since) FROM public.count_people),
@@ -98,7 +99,7 @@ AS $$
         SELECT count(DISTINCT person) FROM days WHERE day >= monday AND day < monday + 7
       )) ORDER BY monday) FROM weeks
     ),
-    'signedUp', (SELECT count(*) FROM signed),
+    'signedUp', (SELECT count(*) FROM signed WHERE confirmed),
     'signed', (
       SELECT coalesce(jsonb_agg(to_jsonb(one) ORDER BY one.joined DESC, one.email), '[]')
       FROM (SELECT * FROM signed ORDER BY joined DESC, email LIMIT 100) AS one

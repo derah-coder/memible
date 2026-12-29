@@ -4,6 +4,7 @@ import {
   isBackupKey,
   joinProgress,
   mergeProgress,
+  MOST_ASKS,
   readBackup,
   waitingFor,
   writeBackup,
@@ -88,7 +89,7 @@ export function useBackup(
         await leaveCloud().catch(() => undefined);
       }
       // This phone was signed out by itself, so ask again rather than stop in silence.
-      if (trouble === "signedOut") change({ ...STOPPED, asked: false });
+      if (trouble === "signedOut") change({ ...STOPPED, asks: 0, askedOn: undefined });
       throw error;
     } finally {
       running.current = false;
@@ -185,7 +186,7 @@ export function useBackup(
     /** Turns backup on. If this email already has verses, both sets are kept. */
     keep: async (email: string, code: string) => {
       await enterCode(email, code);
-      change({ email, copy: 0, unsaved: true, asked: true });
+      change({ email, copy: 0, unsaved: true, asks: MOST_ASKS });
       try {
         await sync();
         // Nothing was sent if this phone couldn't even remember the email.
@@ -224,7 +225,13 @@ export function useBackup(
           ? { ...found, settings: { ...found.settings, uncounted: true } }
           : found;
       latest.current.progress = latest.current.adopt(next);
-      change({ email, copy: copy.version, unsaved: !isEmpty, asked: true, sent: undefined });
+      change({
+        email,
+        copy: copy.version,
+        unsaved: !isEmpty,
+        asks: MOST_ASKS,
+        sent: undefined,
+      });
       if (!isEmpty) syncQuietly();
       return countVerses(next);
     },

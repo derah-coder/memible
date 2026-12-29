@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  askedNow,
   countVerses,
   joinProgress,
   mergeProgress,
@@ -131,14 +132,27 @@ describe("two phones become one", () => {
 
 describe("when backup speaks up", () => {
   const on: Backup = { copy: 0, unsaved: false, ready: true };
-  const learned = holding([verse("PSA.23.1", { said: 3 })]);
+  const today = parseDay("2026-12-28");
+  const tomorrow = parseDay("2026-12-29");
 
-  it("asks once, after the first verse is learned", () => {
-    expect(shouldAsk(on, holding([verse("PSA.23.1", { said: 2 })]))).toBe(false);
-    expect(shouldAsk(on, learned)).toBe(true);
-    expect(shouldAsk({ ...on, asked: true }, learned)).toBe(false);
-    expect(shouldAsk({ ...on, email: "a@example.com" }, learned)).toBe(false);
-    expect(shouldAsk({ ...on, ready: false }, learned)).toBe(false);
+  it("asks after the first verse, and once more on a later day", () => {
+    expect(shouldAsk(on, today)).toBe(true);
+    const once = { ...on, ...askedNow(on, today) };
+    expect(shouldAsk(once, today)).toBe(false);
+    expect(shouldAsk(once, tomorrow)).toBe(true);
+    const twice = { ...once, ...askedNow(once, tomorrow) };
+    expect(shouldAsk(twice, parseDay("2027-02-01"))).toBe(false);
+  });
+
+  it("asks someone an older version already asked one more time", () => {
+    const old = { ...on, asked: true };
+    expect(shouldAsk(old, today)).toBe(true);
+    expect(shouldAsk({ ...old, ...askedNow(old, today) }, tomorrow)).toBe(false);
+  });
+
+  it("never asks when backup is on, or not set up", () => {
+    expect(shouldAsk({ ...on, email: "a@example.com" }, today)).toBe(false);
+    expect(shouldAsk({ ...on, ready: false }, today)).toBe(false);
   });
 
   it("forgets a code after an hour", () => {

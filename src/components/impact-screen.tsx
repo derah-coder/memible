@@ -86,13 +86,14 @@ function Numbers({ impact, today }: { impact: Impact; today: Date }) {
       </dl>
       <Weeks weeks={impact.weeks} />
       {impact.signed.length > 0 && (
-        <RowGroup label="Signed up">
-          {impact.signed.map(({ email, joined, last }) => (
+        <RowGroup label="Emails">
+          {impact.signed.map(({ email, joined, last, confirmed }) => (
             <div key={email} className="row signed">
               <span className="row-text">
                 <strong>{email}</strong>
                 <span>
-                  Joined {shortDay(joined)}
+                  {confirmed ? "Joined" : "Typed"} {shortDay(joined)}
+                  {!confirmed && " · not confirmed"}
                   {last && ` · active ${agoLabel(last, today).toLowerCase()}`}
                 </span>
               </span>

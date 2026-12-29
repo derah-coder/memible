@@ -18,7 +18,7 @@ export type Impact = {
   weeks: { monday: string; people: number }[];
   signedUp: number;
   /** The newest hundred. */
-  signed: { email: string; joined: string; last: string | null }[];
+  signed: { email: string; joined: string; last: string | null; confirmed: boolean }[];
 };
 /** "notYours" for everyone else, "notReady" until the database part is set up. */
 export type ImpactAnswer = Impact | "notYours" | "notReady";
@@ -67,11 +67,16 @@ export function exampleImpact(today: Date): Impact {
     heart: 61,
     words: 12340,
     weeks: people.map((count, i) => ({ monday: day(monday + 7 * (7 - i)), people: count })),
-    signedUp: 3,
+    signedUp: 2,
     signed: [
-      { email: "anna@example.com", joined: day(2), last: day(0) },
-      { email: "ben@example.com", joined: day(9), last: day(1) },
-      { email: "a.very.long.address.of.someone@example.com", joined: day(20), last: null },
+      { email: "anna@example.com", joined: day(2), last: day(0), confirmed: true },
+      { email: "ben@example.com", joined: day(9), last: day(1), confirmed: true },
+      {
+        email: "a.very.long.address.of.someone@example.com",
+        joined: day(20),
+        last: null,
+        confirmed: false,
+      },
     ],
   };
 }

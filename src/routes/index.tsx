@@ -21,7 +21,7 @@ import { useBackup } from "@/hooks/use-backup";
 import { useCount } from "@/hooks/use-count";
 import { useImpact } from "@/hooks/use-impact";
 import { useProgress } from "@/hooks/use-progress";
-import { shouldAsk } from "@/lib/backup";
+import { askedNow, shouldAsk } from "@/lib/backup";
 import type { BibleVerse } from "@/lib/bible";
 import { dayKey } from "@/lib/days";
 import { isTapped, levelOf, seedOf } from "@/lib/exercises";
@@ -227,8 +227,10 @@ function Index() {
   useEffect(() => {
     if (opening && search.view === "practice") setOpening(false);
     // Only once the address has changed, so the finished card stays until the next screen.
-    if (!opening && search.view !== "practice" && search.view !== "joined") setCard(null);
-  }, [opening, search.view]);
+    // The screen that asks for an email goes on with the next card.
+    const { view = "home" } = search;
+    if (!opening && !["practice", "joined", "backup"].includes(view)) setCard(null);
+  }, [opening, search]);
   if (splash || !progress) {
     return (
       <main className="phone">
@@ -335,25 +337,28 @@ function Index() {
     // Asks the browser not to clear the verses when it is short of space.
     void navigator.storage?.persist?.().catch(() => undefined);
   };
+  const following = card?.done?.after.next;
+  const next = following && !isOver(following, today) ? following : undefined;
   /** The next card, or back once the sitting is over. */
   const goOn = () => {
-    const { joined, next } = card?.done?.after ?? {};
-    if (joined && view !== "joined") {
+    const { id, kind, isSolo } = card?.sitting ?? {};
+    const joined = card?.done?.after.joined;
+    if (joined && view === "practice") {
       swap({ view: "joined", card: joined.id });
       return;
     }
-    if (next && !isOver(next, today)) {
-      begin(next, true);
-      return;
+    if (view !== "backup") {
+      if (!next && kind !== "one" && !isSolo) playSound("day");
+      // Only between two verses or at the end, never while they are in the middle of one.
+      const canAsk = next?.id !== id && navigator.onLine && backup.isReady;
+      if (canAsk && shouldAsk(backup, today)) {
+        backup.change(askedNow(backup, today));
+        swap({ view: "backup" });
+        return;
+      }
     }
-    const { kind, isSolo } = card?.sitting ?? {};
-    if (kind !== "one" && !isSolo) playSound("day");
-    if (!backup.isReady || !shouldAsk(backup, progress)) {
-      leave();
-      return;
-    }
-    backup.change({ asked: true });
-    swap({ view: "backup" });
+    if (next) begin(next, true);
+    else leave();
   };
   const more = startMore(progress, today);
 
@@ -663,10 +668,19 @@ function Index() {
         );
 
       case "backup":
-      case "restore": {
-        const Screen = view === "backup" ? KeepScreen : RestoreScreen;
-        return <Screen backup={backup} progress={progress} today={today} onClose={back} />;
-      }
+        return (
+          <KeepScreen
+            backup={backup}
+            progress={progress}
+            today={today}
+            isAsked={card !== null}
+            hasNext={next !== undefined}
+            onClose={card ? goOn : back}
+          />
+        );
+
+      case "restore":
+        return <RestoreScreen backup={backup} progress={progress} today={today} onClose={back} />;
 
       default:
         return home();

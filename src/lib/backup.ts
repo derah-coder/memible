@@ -5,12 +5,14 @@
 import { versesIn } from "./bible";
 import { dayKey } from "./days";
 import type { Progress } from "./plan";
-import { isWaiting, LEARNED } from "./schedule";
+import { isWaiting } from "./schedule";
 import type { Verse } from "./verses";
 
 const KEY = "memible.backup.v1";
 /** A code from the email works for about this long. */
 const CODE_LASTS = 60 * 60 * 1000;
+/** Someone who said "Not now" this often isn't asked again. The way in stays on You. */
+export const MOST_ASKS = 2;
 
 export type Backup = {
   /** Whose copy it is. Without one, backup is off. */
@@ -21,7 +23,10 @@ export type Backup = {
   unsaved: boolean;
   /** Goes up with every change, so a save can tell whether another tab changed something. */
   edits?: number;
-  /** Already asked once, so never again. */
+  /** How often it asked for an email by itself, and the last day it did. */
+  asks?: number;
+  askedOn?: string | undefined;
+  /** From versions that only ever asked once. */
   asked?: boolean;
   /** An email was sent here, from this screen. Reading it can make a phone reload the app. */
   sent?: { to: string; at: number; from?: "backup" | "restore" } | undefined;
@@ -57,10 +62,17 @@ export function waitingFor(backup: Backup, now = Date.now()): string | undefined
   return backup.sent && now - backup.sent.at < CODE_LASTS ? backup.sent.to : undefined;
 }
 
-/** Asks once, when the first verse is learned and there is something to lose. */
-export function shouldAsk(backup: Backup, progress: Progress): boolean {
-  const learned = progress.verses.some((verse) => verse.said >= LEARNED);
-  return backup.ready === true && !backup.email && !backup.asked && learned;
+const asksOf = ({ asks, asked }: Backup) => asks ?? (asked ? 1 : 0);
+
+/** Whether to ask for an email once a verse is done: after the first one, and on one later day. */
+export function shouldAsk(backup: Backup, today: Date): boolean {
+  if (backup.ready !== true || backup.email) return false;
+  return asksOf(backup) < MOST_ASKS && backup.askedOn !== dayKey(today);
+}
+
+/** What to remember when it asks. */
+export function askedNow(backup: Backup, today: Date): Partial<Backup> {
+  return { asks: asksOf(backup) + 1, askedOn: dayKey(today) };
 }
 
 /** Every verse, counting each one inside a joined passage, and none of them twice. */

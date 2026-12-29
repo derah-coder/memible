@@ -38,10 +38,13 @@ function EmailSteps(props: {
   onCode: (email: string, code: string) => Promise<void>;
   /** The way out of the email step. The code step goes back to the email. */
   leave: ReactNode;
+  /** Leaves the code step without finishing. The link in the email still works afterwards. */
+  onLater?: () => void;
 }) {
   const { backup } = props;
   const sentTo = waitingFor(backup);
-  const [email, setEmail] = useState("");
+  // One that was sent to before, but never finished.
+  const [email, setEmail] = useState(backup.sent?.to ?? "");
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [told, setTold] = useState("");
@@ -93,9 +96,16 @@ function EmailSteps(props: {
     <div className="backup">
       <div className="backup-bar">
         {sentTo ? (
-          <button type="button" className="close" aria-label="Back" onClick={changeEmail}>
-            <ChevronLeft size={28} strokeWidth={2.6} />
-          </button>
+          <>
+            <button type="button" className="close" aria-label="Back" onClick={changeEmail}>
+              <ChevronLeft size={28} strokeWidth={2.6} />
+            </button>
+            {props.onLater && (
+              <button type="button" className="text-link" disabled={busy} onClick={props.onLater}>
+                Later
+              </button>
+            )}
+          </>
         ) : (
           props.leave
         )}
@@ -186,14 +196,17 @@ const inOrder = (progress: Progress, today: Date) => [
   ...comingVerses(progress.verses, today),
 ];
 
-/** Turning backup on. */
+/** Turning backup on: from You, or asked for by itself once a verse is done. */
 export function KeepScreen(props: {
   backup: BackupControls;
   progress: Progress;
   today: Date;
+  isAsked: boolean;
+  /** There are more cards to say after this. */
+  hasNext: boolean;
   onClose: () => void;
 }) {
-  const { backup, progress, today, onClose } = props;
+  const { backup, progress, today, isAsked, hasNext, onClose } = props;
   const [done, setDone] = useState(false);
   if (done) {
     const count = countVerses(progress);
@@ -204,7 +217,7 @@ export function KeepScreen(props: {
           <h1>Your verses are safe</h1>
           <p>{count === 1 ? "This one" : `All ${count}`}, and every one you add</p>
           <button type="button" className="gold-button" onClick={onClose}>
-            Done
+            {hasNext ? "Keep going" : "Done"}
           </button>
         </section>
       </div>
@@ -216,14 +229,22 @@ export function KeepScreen(props: {
       from="backup"
       names={inOrder(progress, today).map(({ reference }) => reference)}
       title={
-        <>
-          Lose your phone,
-          <br />
-          keep your verses
-        </>
+        isAsked ? (
+          <>
+            Save your
+            <br />
+            progress
+          </>
+        ) : (
+          <>
+            Lose your phone,
+            <br />
+            keep your verses
+          </>
+        )
       }
       line="Just your email. No password."
-      button="Back up my verses"
+      button={isAsked ? "Save my progress" : "Back up my verses"}
       onCode={async (email, code) => {
         await backup.keep(email, code);
         setDone(true);
@@ -233,6 +254,7 @@ export function KeepScreen(props: {
           Not now
         </button>
       }
+      onLater={onClose}
     />
   );
 }
@@ -336,6 +358,7 @@ export function BackupRow(props: {
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   if (!backup.isReady) return null;
+  const isSent = waitingFor(backup) !== undefined;
 
   const close = () => {
     setOpen(false);
@@ -365,7 +388,9 @@ export function BackupRow(props: {
         <RowText
           Icon={CloudUpload}
           title={!backup.email ? "Back up" : backup.unsaved ? "Backing up" : "Backed up"}
-          hint={backup.email ?? "If you ever lose your phone"}
+          hint={
+            backup.email ?? (isSent ? "Check your email to finish" : "If you ever lose your phone")
+          }
         />
         <ChevronRight size={20} strokeWidth={2.6} aria-hidden="true" />
       </button>
