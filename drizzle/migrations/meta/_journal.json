@@ -15,6 +15,13 @@
       "when": 1798521802458,
       "tag": "0001_create_impact_database",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798521849203,
+      "tag": "0002_restrict_backup_privileges",
+      "breakpoints": true
     }
   ]
 }

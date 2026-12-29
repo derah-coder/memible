@@ -35,6 +35,6 @@
 
 ## Impact page database
 
-- [ ] Apply the Impact database migration exactly as written
-- [ ] Request the owner email through the secure secrets box
-- [ ] Verify Impact access, email sign-in, and both sign-in emails without changing them
+- [x] Apply the Impact database migration exactly as written
+- [x] Request the owner email through the secure secrets box
+- [x] Verify Impact access, email sign-in, and both sign-in emails without changing them
