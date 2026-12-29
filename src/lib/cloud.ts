@@ -59,7 +59,13 @@ function checkAnswer(error: Failure | null): void {
   check(error);
 }
 
-/** The email has a code to type, a link to tap, or both: that is set up in Lovable. */
+/**
+ * Whether the email shows 6 numbers to type, next to its link. It can't until Lovable sends it from
+ * a domain of our own. Then this is all there is to change.
+ */
+export const EMAIL_HAS_CODE: boolean = false;
+
+/** The email has a link to tap, and maybe a code to type: that is set up in Lovable. */
 export async function sendCode(email: string): Promise<void> {
   const { error } = await supabase.auth.signInWithOtp({
     email,

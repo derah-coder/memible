@@ -5,7 +5,7 @@ import { RowText } from "./rows";
 import { Sheet } from "./ui-kit";
 import type { BackupControls } from "@/hooks/use-backup";
 import { countVerses, waitingFor } from "@/lib/backup";
-import { BackupError } from "@/lib/cloud";
+import { BackupError, EMAIL_HAS_CODE } from "@/lib/cloud";
 import { capitalize, dateLabel, dayKey } from "@/lib/days";
 import type { Progress } from "@/lib/plan";
 import { comingVerses, dueVerses } from "@/lib/schedule";
@@ -13,20 +13,20 @@ import { comingVerses, dueVerses } from "@/lib/schedule";
 const DIGITS = 6;
 const STACK = 5;
 
-function sayTrouble(error: unknown, isCode = false): string {
+function sayTrouble(error: unknown, refused = "That didn’t work. Try again."): string {
   switch (error instanceof BackupError ? error.trouble : "other") {
     case "offline":
       return "No internet. Try again.";
     case "wait":
       return "Wait a minute, then try again.";
     case "refused":
-      return isCode ? "Those numbers didn’t match." : "That email didn’t work.";
+      return refused;
     default:
       return "That didn’t work. Try again.";
   }
 }
 
-/** The way in: an email, then the link or the 6 numbers in what was sent to it. */
+/** The way in: an email, then the link in what was sent to it, or its 6 numbers. */
 function EmailSteps(props: {
   backup: BackupControls;
   from: "backup" | "restore";
@@ -38,10 +38,10 @@ function EmailSteps(props: {
   onCode: (email: string, code: string) => Promise<void>;
   /** The way out of the email step. The code step goes back to the email. */
   leave: ReactNode;
-  /** Leaves the code step without finishing. The link in the email still works afterwards. */
-  onLater?: () => void;
+  /** Goes on without waiting for the email. The link in it still works afterwards. */
+  onward?: { label: string; go: () => void };
 }) {
-  const { backup } = props;
+  const { backup, onward } = props;
   const sentTo = waitingFor(backup);
   // One that was sent to before, but never finished.
   const [email, setEmail] = useState(backup.sent?.to ?? "");
@@ -49,13 +49,13 @@ function EmailSteps(props: {
   const [busy, setBusy] = useState(false);
   const [told, setTold] = useState("");
 
-  const tryTo = async (work: () => Promise<void>, isCode = false) => {
+  const tryTo = async (work: () => Promise<void>, refused = "That email didn’t work.") => {
     setBusy(true);
     setTold("");
     try {
       await work();
     } catch (error) {
-      setTold(sayTrouble(error, isCode));
+      setTold(sayTrouble(error, refused));
       setCode("");
     }
     setBusy(false);
@@ -74,7 +74,7 @@ function EmailSteps(props: {
     const next = typed.replace(/\D/g, "").slice(0, DIGITS);
     setCode(next);
     if (next.length === DIGITS && sentTo && !busy) {
-      void tryTo(() => props.onCode(sentTo, next), true);
+      void tryTo(() => props.onCode(sentTo, next), "Those numbers didn’t match.");
     } else if (next) setTold("");
   };
   // Back from the link in the email: there is nothing left to type.
@@ -83,7 +83,7 @@ function EmailSteps(props: {
   useEffect(() => {
     if (!linkedTo || finished.current) return;
     finished.current = true;
-    void tryTo(() => props.onCode(linkedTo, ""), true);
+    void tryTo(() => props.onCode(linkedTo, ""), "That link didn’t work.");
   });
   const changeEmail = () => {
     setCode("");
@@ -100,8 +100,8 @@ function EmailSteps(props: {
             <button type="button" className="close" aria-label="Back" onClick={changeEmail}>
               <ChevronLeft size={28} strokeWidth={2.6} />
             </button>
-            {props.onLater && (
-              <button type="button" className="text-link" disabled={busy} onClick={props.onLater}>
+            {EMAIL_HAS_CODE && onward && (
+              <button type="button" className="text-link" disabled={busy} onClick={onward.go}>
                 Later
               </button>
             )}
@@ -117,27 +117,36 @@ function EmailSteps(props: {
             Tap the link we sent to
             <strong>{sentTo}</strong>
           </p>
-          <p className="or-code">or type its 6 numbers</p>
-          <div className="code">
-            {Array.from({ length: DIGITS }, (_, i) => (
-              <span key={i} className={i === code.length ? "is-next" : ""} aria-hidden="true">
-                {code[i]}
-              </span>
-            ))}
-            <input
-              aria-label="The 6 numbers from the email"
-              type="text"
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              autoFocus
-              value={code}
-              readOnly={busy}
-              onChange={(event) => enter(event.target.value)}
-            />
-          </div>
+          {EMAIL_HAS_CODE && (
+            <>
+              <p className="or-code">or type its 6 numbers</p>
+              <div className="code">
+                {Array.from({ length: DIGITS }, (_, i) => (
+                  <span key={i} className={i === code.length ? "is-next" : ""} aria-hidden="true">
+                    {code[i]}
+                  </span>
+                ))}
+                <input
+                  aria-label="The 6 numbers from the email"
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  autoFocus
+                  value={code}
+                  readOnly={busy}
+                  onChange={(event) => enter(event.target.value)}
+                />
+              </div>
+            </>
+          )}
           <p className="code-told" role="status">
             {busy ? "One moment…" : told}
           </p>
+          {!EMAIL_HAS_CODE && onward && (
+            <button type="button" className="gold-button" disabled={busy} onClick={onward.go}>
+              {onward.label}
+            </button>
+          )}
           <div className="code-links">
             <button
               type="button"
@@ -208,7 +217,8 @@ export function KeepScreen(props: {
 }) {
   const { backup, progress, today, isAsked, hasNext, onClose } = props;
   const [done, setDone] = useState(false);
-  if (done) {
+  // The link in the email opens another tab, and that one may have finished it.
+  if (done || (backup.email && !backup.sent)) {
     const count = countVerses(progress);
     return (
       <div className="backup-done">
@@ -254,7 +264,7 @@ export function KeepScreen(props: {
           Not now
         </button>
       }
-      onLater={onClose}
+      onward={{ label: hasNext ? "Keep going" : "Got it", go: onClose }}
     />
   );
 }
