@@ -10,7 +10,9 @@ import { capitalize, dateLabel, dayKey } from "@/lib/days";
 import type { Progress } from "@/lib/plan";
 import { comingVerses, dueVerses } from "@/lib/schedule";
 
-const DIGITS = 6;
+/** How many numbers there can be is set on the server, and the app isn't told. */
+const LEAST = 6;
+const MOST = 10;
 const STACK = 5;
 
 function sayTrouble(error: unknown, refused = "That didn’t work. Try again."): string {
@@ -38,7 +40,7 @@ function Cards({ names }: { names: string[] }) {
   );
 }
 
-/** The way in: an email, then the link in it. Opened elsewhere, that link gives 6 numbers. */
+/** The way in: an email, then the link in it. Opened elsewhere, that link gives numbers. */
 function EmailSteps(props: {
   backup: BackupControls;
   from: "backup" | "restore";
@@ -83,12 +85,17 @@ function EmailSteps(props: {
     }
     void tryTo(() => backup.send(address, props.from));
   };
+  const finish = (numbers: string) => {
+    if (busy || !sentTo) return;
+    if (numbers.length < LEAST) setTold("There are more numbers than that.");
+    else void tryTo(() => props.onCode(sentTo, numbers), "Those numbers didn’t match.");
+  };
   const enter = (typed: string) => {
-    const next = typed.replace(/\D/g, "").slice(0, DIGITS);
+    const next = typed.replace(/\D/g, "").slice(0, MOST);
     setCode(next);
-    if (next.length === DIGITS && sentTo && !busy) {
-      void tryTo(() => props.onCode(sentTo, next), "Those numbers didn’t match.");
-    } else if (next) setTold("");
+    if (next.length - code.length >= LEAST)
+      finish(next); // Pasted, so that's all of them.
+    else if (next) setTold("");
   };
   // Back from the link in the email: there is nothing left to type.
   const linkedTo = backup.linked ? sentTo : undefined;
@@ -132,15 +139,17 @@ function EmailSteps(props: {
           </p>
           {hasNumbers && (
             <>
-              <p className="or-code">then type the 6 numbers it shows</p>
-              <div className="code">
-                {Array.from({ length: DIGITS }, (_, i) => (
-                  <span key={i} className={i === code.length ? "is-next" : ""} aria-hidden="true">
-                    {code[i]}
-                  </span>
-                ))}
+              <p className="or-code">then type the numbers it shows</p>
+              <form
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  finish(code);
+                }}
+                noValidate
+              >
                 <input
-                  aria-label="The 6 numbers"
+                  className="email numbers"
+                  aria-label="The numbers"
                   type="text"
                   inputMode="numeric"
                   autoComplete="one-time-code"
@@ -149,7 +158,10 @@ function EmailSteps(props: {
                   readOnly={busy}
                   onChange={(event) => enter(event.target.value)}
                 />
-              </div>
+                <button type="submit" className="gold-button" disabled={busy}>
+                  Finish
+                </button>
+              </form>
             </>
           )}
           <p className="code-told" role="status">
@@ -181,7 +193,7 @@ function EmailSteps(props: {
           </div>
           {!hasNumbers && (
             <button type="button" className="text-link" onClick={() => setHasNumbers(true)}>
-              I have 6 numbers
+              I have the numbers
             </button>
           )}
         </section>
@@ -216,6 +228,7 @@ function EmailSteps(props: {
 /** The link opened here, but it was asked for in another browser or in the app. */
 export function NumbersScreen(props: { numbers: string; onClose: () => void }) {
   const { numbers, onClose } = props;
+  const half = Math.ceil(numbers.length / 2);
   const [copied, setCopied] = useState(false);
   const copy = async () => {
     await navigator.clipboard.writeText(numbers);
@@ -236,10 +249,9 @@ export function NumbersScreen(props: { numbers: string; onClose: () => void }) {
           where it says “Check your email”
         </p>
         <p className="sr-only">{[...numbers].join(" ")}</p>
-        <div className="code is-shown" aria-hidden="true">
-          {[...numbers].map((digit, i) => (
-            <span key={i}>{digit}</span>
-          ))}
+        <div className="email numbers" aria-hidden="true">
+          <span>{numbers.slice(0, half)}</span>
+          <span>{numbers.slice(half)}</span>
         </div>
         <button
           type="button"

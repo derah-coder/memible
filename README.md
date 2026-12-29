@@ -19,7 +19,7 @@ This project was built with [Lovable](https://lovable.dev).
 - **The whole Bible.** Pick any verses, or start a bundle that opens a new verse every three days.
 - **Old verses too.** Add verses you learned years ago, and one comes back each day.
 - **Works without internet** after the first visit.
-- **Backs up.** Lose your phone, keep your verses. It takes an email and no password: tap the link you're sent, or type its 6 numbers.
+- **Backs up.** Lose your phone, keep your verses. It takes an email and no password: tap the link you're sent, or type the numbers it shows.
 
 The text is the [Berean Standard Bible](https://berean.bible), and the voice is [Barry Hays](https://openbible.com/audio/hays/) reading it. Both are in the public domain.
 

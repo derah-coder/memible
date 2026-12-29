@@ -1,4 +1,4 @@
-/* The email, then the 6 numbers. The form stays at the top so a keyboard never covers it. */
+/* The email, then the numbers. The form stays at the top so a keyboard never covers it. */
 .phone > .backup {
   height: var(--screen);
   padding-top: 14px;
@@ -67,43 +67,20 @@
   outline: 3px solid var(--ink);
 }
 
-.code {
-  position: relative;
-  display: flex;
-  justify-content: space-between;
-  margin-top: 20px;
-}
-.code span {
-  display: grid;
-  place-items: center;
-  width: min(50px, 14.4%);
-  height: 62px;
-  border: 3px solid var(--white);
-  border-radius: 16px;
-  background: var(--white);
+/* As the link's page shows them, in two halves, and where they are typed. */
+.numbers {
+  margin-top: 18px;
   font-size: 28px;
   font-weight: 900;
-  box-shadow: 0 2px 10px color-mix(in srgb, var(--ink) 9%, transparent);
+  letter-spacing: 0.12em;
+  text-align: center;
+  text-indent: 0.12em;
 }
-.code:focus-within .is-next {
-  border-color: var(--ink);
-}
-.code.is-shown {
-  margin-bottom: 22px;
-}
-/* One real field lies over the six boxes, so pasting and the phone's own code tip work. */
-.code input {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  border: 0;
-  background: transparent;
-  color: transparent;
-  caret-color: transparent;
-  font-size: 28px;
-}
-.code input:focus {
-  outline: none;
+div.numbers {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4em;
 }
 .backup .code-told {
   min-height: 24px;

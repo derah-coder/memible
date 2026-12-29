@@ -1,6 +1,6 @@
 /**
  * An email link often opens in another browser than the one that asked for it: always, for the app
- * on an iPhone's home screen. That browser gets 6 numbers here, to type where it was asked for.
+ * on an iPhone's home screen. That browser gets numbers here, to type where it was asked for.
  */
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
