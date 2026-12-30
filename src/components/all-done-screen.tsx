@@ -1,5 +1,6 @@
 import { ComingBack } from "./coming-back";
 import { FullSun, PassageSun } from "./memible-art";
+import { RemindPill } from "./remind-screen";
 import { backLabel, dateLabel, dayKey } from "@/lib/days";
 import { bundleOf, nameIn, offeredVerse, wordsSaid, type Progress } from "@/lib/plan";
 import { comingVerses } from "@/lib/schedule";
@@ -24,9 +25,14 @@ type Props = {
   onMore: (() => void) | undefined;
   onStart: (verse: Verse) => void;
   onLeave: (verse: Verse) => void;
+  /** The time of the daily reminder, when it is on. */
+  reminder: string | undefined;
+  /** Nothing once they have chosen, or when this phone can't. */
+  onRemind: (() => void) | undefined;
 };
 
-export function AllDoneScreen({ progress, today, onMore, onStart, onLeave }: Props) {
+export function AllDoneScreen(props: Props) {
+  const { progress, today, onMore, onStart, onLeave, reminder, onRemind } = props;
   const todayKey = dayKey(today);
   const said = progress.verses.filter((verse) => verse.lastSaid === todayKey);
   const words = said.flatMap((verse) => wordsOf(verse.text));
@@ -59,7 +65,13 @@ export function AllDoneScreen({ progress, today, onMore, onStart, onLeave }: Pro
         </div>
       ) : (
         <>
-          {next && <p className="see-you">See you {dateLabel(next.due, today)}</p>}
+          {next && (
+            <p className="see-you">
+              See you {dateLabel(next.due, today)}
+              {reminder && ` at ${reminder}`}
+            </p>
+          )}
+          {next && onRemind && <RemindPill onOpen={onRemind} />}
           {onMore && (
             <button type="button" className="gold-button" onClick={onMore}>
               Keep going

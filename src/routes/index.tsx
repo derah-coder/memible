@@ -11,6 +11,7 @@ import { Splash } from "@/components/memible-art";
 import { ImpactRow, ImpactScreen } from "@/components/impact-screen";
 import { MyVersesScreen } from "@/components/my-verses-screen";
 import { PracticeScreen } from "@/components/practice-screen";
+import { ReminderRow, RemindScreen } from "@/components/remind-screen";
 import { Stage } from "@/components/stage";
 import { TabBar, type Tab } from "@/components/tab-bar";
 import { TapScreen } from "@/components/tap-screen";
@@ -21,6 +22,7 @@ import { useBackup } from "@/hooks/use-backup";
 import { useCount } from "@/hooks/use-count";
 import { useImpact } from "@/hooks/use-impact";
 import { useProgress } from "@/hooks/use-progress";
+import { useReminder } from "@/hooks/use-reminder";
 import { askedNow, shouldAsk } from "@/lib/backup";
 import type { BibleVerse } from "@/lib/bible";
 import { dayKey } from "@/lib/days";
@@ -41,6 +43,7 @@ import {
 } from "@/lib/plan";
 import type { Way } from "@/lib/practice";
 import type { Testing } from "@/lib/progress";
+import { clockLabel } from "@/lib/reminder";
 import { levels, type Level } from "@/lib/schedule";
 import {
   barsOf,
@@ -76,6 +79,7 @@ const views = [
   "restore",
   "numbers",
   "impact",
+  "remind",
 ] as const;
 type View = (typeof views)[number];
 
@@ -215,6 +219,9 @@ function Index() {
     save({ ...progress, person });
     backup.changed({ ...progress, person });
   });
+  const reminder = useReminder(progress, today, testing === undefined, () =>
+    setNotice({ text: "Reminders didn’t work. Try again." }),
+  );
   const isExample = search.demo === 1 && search.view === "impact";
   const isAsking = search.view === "you" || search.view === "impact";
   const impact = useImpact(backup.email, today, isAsking && testing === undefined, isExample);
@@ -228,9 +235,9 @@ function Index() {
   useEffect(() => {
     if (opening && search.view === "practice") setOpening(false);
     // Only once the address has changed, so the finished card stays until the next screen.
-    // The screen that asks for an email goes on with the next card.
+    // The screens that ask for an email or a time go on with the next card.
     const { view = "home" } = search;
-    if (!opening && !["practice", "joined", "backup"].includes(view)) setCard(null);
+    if (!opening && !["practice", "joined", "backup", "remind"].includes(view)) setCard(null);
   }, [opening, search]);
   if (splash || !progress) {
     return (
@@ -348,11 +355,20 @@ function Index() {
       swap({ view: "joined", card: joined.id });
       return;
     }
-    if (view !== "backup") {
-      if (!next && kind !== "one" && !isSolo) playSound("day");
+    if (view !== "backup" && view !== "remind") {
+      const isDayDone = !next && kind !== "one" && !isSolo;
+      if (isDayDone) playSound("day");
       // Only between two verses or at the end, never while they are in the middle of one.
       const canAsk = next?.id !== id && navigator.onLine && backup.isReady;
-      if (canAsk && shouldAsk(backup, today)) {
+      const asksEmail = canAsk && shouldAsk(backup, today);
+      // One question at a time. The first email comes first, or a phone could lose it all.
+      const isFirst = asksEmail && !backup.asks && !backup.asked;
+      if (isDayDone && !isFirst && navigator.onLine && reminder.shouldAsk) {
+        reminder.asked();
+        swap({ view: "remind" });
+        return;
+      }
+      if (asksEmail) {
         backup.change(askedNow(backup, today));
         swap({ view: "backup" });
         return;
@@ -432,6 +448,12 @@ function Index() {
           onStart={(verse) => begin(startSitting("today", verse.id, progress, today))}
           onMore={more && (() => begin(more))}
           onLeave={(verse) => keep(leaveForTomorrow(progress, verse.id))}
+          reminder={reminder.isOn ? clockLabel(reminder.time) : undefined}
+          onRemind={
+            reminder.isReady && reminder.way === "can" && !reminder.isOn && !reminder.isRefused
+              ? () => open({ view: "remind" })
+              : undefined
+          }
         />
       );
     }
@@ -462,6 +484,7 @@ function Index() {
     (view === "first" && !isNew) ||
     ((view === "backup" || view === "restore") && !backup.isReady) ||
     (view === "numbers" && !backup.numbers) ||
+    (view === "remind" && !(reminder.isReady && ["can", "blocked"].includes(reminder.way))) ||
     (view === "impact" && (impact === "notYours" || (!backup.email && !isExample))) ||
     (view === "practice" && isNew);
   const shown: View = isGone ? "home" : view;
@@ -628,6 +651,17 @@ function Index() {
             }}
             onStartOver={startOver}
             isBackedUp={backup.email !== undefined}
+            reminder={
+              <ReminderRow
+                reminder={reminder}
+                onOpen={() => open({ view: "remind" })}
+                onBackUp={
+                  backup.isReady && !backup.email && !isNew
+                    ? () => open({ view: "backup" })
+                    : undefined
+                }
+              />
+            }
             impact={
               impact &&
               impact !== "notYours" && (
@@ -647,6 +681,20 @@ function Index() {
 
       case "impact":
         return <ImpactScreen impact={impact} today={today} isExample={isExample} onClose={back} />;
+
+      case "remind":
+        return (
+          <RemindScreen
+            reminder={reminder}
+            isAsked={card !== null}
+            onDone={(line) => {
+              if (card) goOn();
+              else back();
+              setNotice({ text: line });
+            }}
+            onClose={card ? goOn : back}
+          />
+        );
 
       case "first":
         return (

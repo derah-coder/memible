@@ -11,6 +11,7 @@
 @import "./styles/welcome.css";
 @import "./styles/backup.css";
 @import "./styles/impact.css";
+@import "./styles/remind.css";
 @theme inline {
   --font-sans: "Nunito", sans-serif;
   --color-background: var(--paper);

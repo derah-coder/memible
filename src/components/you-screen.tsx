@@ -44,6 +44,8 @@ export function YouScreen(props: {
   way: Way;
   onSettings: (settings: Settings) => void;
   onStartOver: () => void;
+  /** The row about the daily reminder, once that is set up. */
+  reminder: ReactNode;
   /** The row about the backup, once that is set up. */
   backup: ReactNode;
   isBackedUp: boolean;
@@ -91,6 +93,7 @@ export function YouScreen(props: {
           options={ways}
           onChange={(next) => onSettings({ way: next })}
         />
+        {props.reminder}
       </RowGroup>
 
       <RowGroup label="Sounds">

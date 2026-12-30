@@ -119,3 +119,90 @@ self.addEventListener("message", (event) => {
     })().catch(() => undefined),
   );
 });
+
+/*
+ * The daily reminder. The message that arrives is empty: it only wakes this phone, and what to say
+ * was left here by the app (src/lib/push.ts), so no verse ever goes through a server.
+ */
+const REMINDERS = "reminders";
+const NOTES = "/reminder-notes";
+/** How long after its time a note can still be shown. */
+const LATE = 4 * 60 * 60 * 1000;
+/** Nine in the evening, like TONIGHT in src/lib/reminder.ts. Not offered in the last two hours. */
+const TONIGHT = 21;
+const TOO_LATE = 19;
+
+async function readNotes() {
+  const kept = await caches.match(NOTES, { cacheName: REMINDERS });
+  const notes = kept ? await kept.json() : undefined;
+  return Array.isArray(notes) ? notes : undefined;
+}
+
+async function noteNow() {
+  const notes = await readNotes().catch(() => undefined);
+  // Phones take the permission away from an app that is woken and says nothing.
+  if (!notes) return { title: "Your verses are ready", body: "Say one whenever you like." };
+  const now = Date.now();
+  const note = notes.filter(({ at }) => at <= now + 60_000 && at > now - LATE).pop();
+  // They practised without internet, so the server couldn't know.
+  return note ?? { title: "All done for today", body: "You already said your verses." };
+}
+
+self.addEventListener("push", (event) => {
+  event.waitUntil(
+    noteNow().then(({ title, body, tonight }) => {
+      const canWait = tonight && new Date().getHours() < TOO_LATE;
+      return self.registration.showNotification(title, {
+        body,
+        tag: "reminder",
+        icon: "/icon-192.png",
+        badge: "/badge.png",
+        data: { tonight, body },
+        // iPhones don't show these.
+        actions: canWait
+          ? [
+              { action: "say", title: "Say it now" },
+              { action: "tonight", title: "Ask me tonight" },
+            ]
+          : [],
+      });
+    }),
+  );
+});
+
+/** Puts one more note between the ones to come, and tells the server when to wake this phone. */
+async function askTonight({ tonight, body }) {
+  const at = new Date().setHours(TONIGHT, 0, 0, 0);
+  const now = Date.now();
+  const rest = ((await readNotes()) ?? []).filter((note) => note.at > now && note.at !== at);
+  const notes = [{ at, title: tonight, body, extra: "tonight" }, ...rest];
+  notes.sort((a, b) => a.at - b.at);
+  await (await caches.open(REMINDERS)).put(NOTES, Response.json(notes));
+  const address = (await self.registration.pushManager.getSubscription())?.endpoint;
+  if (!address) return;
+  await fetch("/reminders", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ address, times: notes.map((note) => note.at) }),
+  });
+}
+
+/** Today is what opens, with the verse of the reminder in front. */
+async function openApp() {
+  const open = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+  const [app] = open.filter(({ url }) => new URL(url).pathname === "/");
+  if (!app) return self.clients.openWindow("/");
+  const shown = await app.focus();
+  const view = new URL(app.url).searchParams.get("view");
+  // Never away from a verse they are saying.
+  if (!view || view === "practice") return shown;
+  return (shown ?? app).navigate("/");
+}
+
+self.addEventListener("notificationclick", (event) => {
+  const { action, notification } = event;
+  notification.close();
+  event.waitUntil(
+    (action === "tonight" ? askTonight(notification.data ?? {}) : openApp()).catch(() => undefined),
+  );
+});

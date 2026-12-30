@@ -23,7 +23,7 @@
 - [x] Back up verses and move them to a new phone
 - [ ] Try listening on real phones
 - [ ] ESV as the first choice, plus King James and World English
-- [ ] Daily reminder
+- [x] Daily reminder, at a time you choose, that is quiet when there is nothing to say
 - [ ] Find a verse by its words
 
 ## Backend for backups
@@ -38,3 +38,8 @@
 - [x] Apply the Impact database migration exactly as written
 - [x] Request the owner email through the secure secrets box
 - [x] Verify Impact access, email sign-in, and both sign-in emails without changing them
+
+## Reminders database
+
+- [ ] Run the migration in docs/reminders.md exactly as written, with its timer
+- [ ] Check on a real iPhone and a real Android phone that one arrives
