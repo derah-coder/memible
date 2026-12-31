@@ -82,6 +82,41 @@ export type Database = {
         }
         Relationships: []
       }
+      reminder_key: {
+        Row: {
+          id: boolean
+          key: NonNullable<Json>
+        }
+        ComputedFields: never
+        Insert: {
+          id?: boolean
+          key: NonNullable<Json>
+        }
+        Update: {
+          id?: boolean
+          key?: NonNullable<Json>
+        }
+        Relationships: []
+      }
+      reminders: {
+        Row: {
+          address: string
+          next_at: string
+          times: string[]
+        }
+        ComputedFields: never
+        Insert: {
+          address: string
+          next_at: string
+          times: string[]
+        }
+        Update: {
+          address?: string
+          next_at?: string
+          times?: string[]
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
@@ -97,7 +132,14 @@ export type Database = {
         }
         Returns: undefined
       }
+      forget_reminders: { Args: { p_addresses: string[] }; Returns: undefined }
       impact: { Args: { p_owner: string; p_today: string }; Returns: Json }
+      reminder_key: { Args: { p_new: Json }; Returns: Json }
+      save_reminder: {
+        Args: { p_address: string; p_times: string[]; p_was: string }
+        Returns: undefined
+      }
+      take_reminders: { Args: { p_most: number }; Returns: string[] }
     }
     Enums: {
       [_ in never]: never
