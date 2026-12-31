@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { soundsInDanger, topicFor } from "../lib/picks";
 
-describe("What’s on your mind", () => {
+describe("The app’s own verses for a feeling", () => {
   it("shows a real person to call when someone may be in danger", () => {
     for (const words of [
       "I don't want to be here",

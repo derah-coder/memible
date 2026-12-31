@@ -4,7 +4,7 @@ import { moveBetween } from "@/components/stage";
 describe("moveBetween", () => {
   it("follows the bar from left to right", () => {
     expect(moveBetween("home", "you")).toBe("tab-on");
-    expect(moveBetween("ask", "mine")).toBe("tab-back");
+    expect(moveBetween("you", "mine")).toBe("tab-back");
   });
 
   it("brings practice and adding up from the bottom, and takes them back down", () => {
@@ -15,8 +15,6 @@ describe("moveBetween", () => {
   });
 
   it("goes deeper to the left and back to the right", () => {
-    expect(moveBetween("ask", "idea")).toBe("on");
-    expect(moveBetween("idea", "ask")).toBe("back");
     expect(moveBetween("add", "bundle")).toBe("on");
     expect(moveBetween("bundle", "add")).toBe("back");
     expect(moveBetween("you", "backup")).toBe("on");

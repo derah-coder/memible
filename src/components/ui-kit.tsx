@@ -6,7 +6,7 @@ import { Sunrise } from "./memible-art";
 import { useLeaving } from "./stage";
 import { glide } from "@/lib/leaving";
 
-/** The title of one of the four main screens, and an optional button on the right. */
+/** The title of one of the three main screens, and an optional button on the right. */
 export function TabTop({ title, action }: { title: string; action?: ReactNode }) {
   return (
     <header className="topbar">
@@ -117,7 +117,7 @@ export function NoInternet({ onRetry, isNew }: { onRetry: () => void; isNew?: bo
   const goHome = () =>
     void navigate({
       to: "/",
-      search: ({ view: _view, card: _card, bundle: _bundle, topic: _topic, ...rest }) => rest,
+      search: ({ view: _view, card: _card, bundle: _bundle, ...rest }) => rest,
       replace: true,
     });
   return (

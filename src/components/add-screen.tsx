@@ -1,11 +1,14 @@
 import { ChevronDown } from "lucide-react";
 import { useEffect, useState } from "react";
-import { SmallSun } from "./icons";
-import { ActionBar, NoInternet, ScreenTop, Tick, TogetherPicker } from "./ui-kit";
-import { loadBook, referenceFor, type BibleVerse } from "@/lib/bible";
+import { AskTop } from "./ask-top";
+import { BundleArt } from "./bundle-art";
+import { FoundVerses } from "./found-verses";
+import { ActionBar, NoInternet, Tick, TogetherPicker } from "./ui-kit";
+import { useFind } from "@/hooks/use-find";
+import { loadBook, referenceFor, versesIn, type BibleVerse } from "@/lib/bible";
 import { newTestament, oldTestament, type Book } from "@/lib/books";
 import { canBeOne, isBestAsOne, isPassage, timeFor, type Progress } from "@/lib/plan";
-import { readyBundles } from "@/lib/picks";
+import { ideas, readyBundles } from "@/lib/picks";
 import { useChapter } from "@/hooks/use-bible";
 
 export type Picked = {
@@ -20,16 +23,16 @@ type Props = {
   progress: Progress;
   /** What the gold button says before "3 verses". */
   verb: "Add" | "Start";
-  /** Bundles and "What's on your mind?" are left out when picking old verses. */
+  /** Asking and bundles are left out when picking old verses. */
   onlyVerses?: boolean;
   onPick: (picked: Picked) => void;
   onBundle: (id: string) => void;
-  onAsk: () => void;
   onClose: () => void;
 };
 
+/** One place for every way to add: say what you need, choose a book and chapter, or a bundle. */
 export function AddScreen(props: Props) {
-  const { progress, verb, onlyVerses = false, onPick, onBundle, onAsk, onClose } = props;
+  const { progress, verb, onlyVerses = false, onPick, onBundle, onClose } = props;
   const [book, setBook] = useState<Book | undefined>();
   const [chapter, setChapter] = useState<number | undefined>();
   const [open, setOpen] = useState<"book" | "chapter" | undefined>();
@@ -37,6 +40,16 @@ export function AddScreen(props: Props) {
   /** Their own choice. Until then, a few short verses go together. */
   const [together, setTogether] = useState<boolean | undefined>();
   const { verses, failed, retry } = useChapter(book?.code, chapter);
+  const [typed, setTyped] = useState("");
+  const finding = useFind(
+    progress.verses.flatMap(({ id }) => versesIn(id)),
+    picks,
+  );
+  const { step } = finding;
+  const isOpen = step === "open";
+  /** Once they are in a book, the blue top folds up so the list has the screen. */
+  const isFolded = onlyVerses || (isOpen && (open !== undefined || chapter !== undefined));
+  const isFinding = step === "found" || step === "others";
 
   const has = (id: string) => picks.some((verse) => verse.id === id);
   const toggle = (verse: BibleVerse) =>
@@ -53,87 +66,127 @@ export function AddScreen(props: Props) {
   const canChoose = !onlyVerses && canBeOne(chosen);
   const isOne = canChoose && (together ?? isBestAsOne(progress, chosen));
 
+  // One gold button at a time: while Find verses shows, the picks wait for the answer.
+  const hasBar =
+    picks.length > 0 && !open && (isFinding || (isOpen && (isFolded || typed.trim() === "")));
+  /** What an idea is called is a good name for its verses. What someone wrote is never kept. */
+  const idea = ideas.find(({ words }) => words === finding.text)?.label;
+  const pickedNow = (): Picked => {
+    const picked = pickedOf(chosen, verses);
+    const isIdea = idea && picked.mixed && chosen.every(({ id }) => finding.found.includes(id));
+    return {
+      ...picked,
+      ...(isIdea ? { name: idea } : {}),
+      ...(canChoose ? { together: isOne } : {}),
+    };
+  };
+
   return (
-    <div className="add-screen">
-      <ScreenTop
+    <div className={`add-screen is-${step} ${isFolded ? "is-folded" : ""}`}>
+      <AskTop
         title={onlyVerses ? "Find a verse" : "Add verses"}
         closeLabel={onlyVerses ? "Back" : "Back to today’s cards"}
         onClose={onClose}
+        finding={onlyVerses ? undefined : finding}
+        typed={typed}
+        onType={setTyped}
+        onAsk={(words) => {
+          setTyped(words);
+          finding.ask(words);
+        }}
+        isFolded={isFolded}
+        onUnfold={
+          !onlyVerses && isFolded && chapter
+            ? () => {
+                setBook(undefined);
+                setChapter(undefined);
+                setOpen(undefined);
+              }
+            : undefined
+        }
       />
-      <div className="fields">
-        <button
-          type="button"
-          className="field"
-          aria-expanded={open === "book"}
-          aria-label={`Book: ${book?.name ?? "not chosen"}`}
-          onClick={() => setOpen(open === "book" ? undefined : "book")}
-        >
-          <span className={book ? "" : "hint"}>{book?.name ?? "Book"}</span>
-          <ChevronDown size={20} strokeWidth={2.8} />
-        </button>
-        <button
-          type="button"
-          className="field"
-          aria-expanded={open === "chapter"}
-          aria-label={`Chapter: ${chapter ?? "not chosen"}`}
-          onClick={() => setOpen(open === "chapter" ? undefined : book ? "chapter" : "book")}
-        >
-          <span className={chapter ? "" : "hint"}>{chapter ?? "Chapter"}</span>
-          <ChevronDown size={20} strokeWidth={2.8} />
-        </button>
 
-        {open === "book" && (
-          <div className="menu menu-books" role="group" aria-label="Books of the Bible">
-            {[
-              { title: "Old Testament", list: oldTestament },
-              { title: "New Testament", list: newTestament },
-            ].map(({ title, list }) => (
-              <div key={title}>
-                <h2>{title}</h2>
-                {list.map((one) => (
+      {isFinding && (
+        <FoundVerses finding={finding} picks={picks.map(({ id }) => id)} onToggle={toggle} />
+      )}
+      {!isFinding && (
+        // While it looks, this slides away under the blue.
+        <div className="add-more" inert={!isOpen}>
+          {!isFolded && <h2>Or find it yourself</h2>}
+          <div className="fields">
+            <button
+              type="button"
+              className="field"
+              aria-expanded={open === "book"}
+              aria-label={`Book: ${book?.name ?? "not chosen"}`}
+              onClick={() => setOpen(open === "book" ? undefined : "book")}
+            >
+              <span className={book ? "" : "hint"}>{book?.name ?? "Book"}</span>
+              <ChevronDown size={20} strokeWidth={2.8} />
+            </button>
+            <button
+              type="button"
+              className="field"
+              aria-expanded={open === "chapter"}
+              aria-label={`Chapter: ${chapter ?? "not chosen"}`}
+              onClick={() => setOpen(open === "chapter" ? undefined : book ? "chapter" : "book")}
+            >
+              <span className={chapter ? "" : "hint"}>{chapter ?? "Chapter"}</span>
+              <ChevronDown size={20} strokeWidth={2.8} />
+            </button>
+
+            {open === "book" && (
+              <div className="menu menu-books" role="group" aria-label="Books of the Bible">
+                {[
+                  { title: "Old Testament", list: oldTestament },
+                  { title: "New Testament", list: newTestament },
+                ].map(({ title, list }) => (
+                  <div key={title}>
+                    <h2>{title}</h2>
+                    {list.map((one) => (
+                      <button
+                        key={one.code}
+                        type="button"
+                        aria-pressed={one === book}
+                        onClick={() => {
+                          void loadBook(one.code).catch(() => undefined); // A head start.
+                          setBook(one);
+                          setChapter(one.chapters === 1 ? 1 : undefined);
+                          setOpen(one.chapters === 1 ? undefined : "chapter");
+                        }}
+                      >
+                        {one.name}
+                      </button>
+                    ))}
+                  </div>
+                ))}
+              </div>
+            )}
+            {open === "chapter" && book && (
+              <div className="menu menu-chapters" role="group" aria-label="Chapters">
+                {Array.from({ length: book.chapters }, (_, i) => i + 1).map((number) => (
                   <button
-                    key={one.code}
+                    key={number}
                     type="button"
-                    aria-pressed={one === book}
+                    aria-pressed={number === chapter}
                     onClick={() => {
-                      void loadBook(one.code).catch(() => undefined); // A head start.
-                      setBook(one);
-                      setChapter(one.chapters === 1 ? 1 : undefined);
-                      setOpen(one.chapters === 1 ? undefined : "chapter");
+                      setChapter(number);
+                      setOpen(undefined);
                     }}
                   >
-                    {one.name}
+                    {number}
                   </button>
                 ))}
               </div>
-            ))}
+            )}
           </div>
-        )}
-        {open === "chapter" && book && (
-          <div className="menu menu-chapters" role="group" aria-label="Chapters">
-            {Array.from({ length: book.chapters }, (_, i) => i + 1).map((number) => (
-              <button
-                key={number}
-                type="button"
-                aria-pressed={number === chapter}
-                onClick={() => {
-                  setChapter(number);
-                  setOpen(undefined);
-                }}
-              >
-                {number}
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
 
-      {!chapter && picks.length === 0 && !onlyVerses && (
-        <Bundles onBundle={onBundle} onAsk={onAsk} />
+          {!isFolded && picks.length === 0 && <Bundles onBundle={onBundle} />}
+        </div>
       )}
 
-      {chapter && failed && <NoInternet onRetry={retry} />}
-      {chapter && verses.length > 0 && (
+      {isOpen && chapter && failed && <NoInternet onRetry={retry} />}
+      {isOpen && chapter && verses.length > 0 && (
         <section className="verse-list" aria-label="Verses">
           <div className="verse-list-top">
             <span>Tap one or more</span>
@@ -157,20 +210,14 @@ export function AddScreen(props: Props) {
         </section>
       )}
 
-      {picks.length > 0 && !open && (
+      {hasBar && (
         <ActionBar>
           <p className="bar-line" aria-live="polite">
             <span>{summaryOf(chosen)}</span>
             {chosen.length > 1 && !onlyVerses && <span>{timeFor(isOne ? 1 : chosen.length)}</span>}
           </p>
           {canChoose && <TogetherPicker value={isOne} onChange={setTogether} />}
-          <button
-            type="button"
-            className="gold-button"
-            onClick={() =>
-              onPick({ ...pickedOf(chosen, verses), ...(canChoose ? { together: isOne } : {}) })
-            }
-          >
+          <button type="button" className="gold-button" onClick={() => onPick(pickedNow())}>
             {verb} {chosen.length === 1 ? "this verse" : `${chosen.length} verses`}
           </button>
         </ActionBar>
@@ -179,27 +226,21 @@ export function AddScreen(props: Props) {
   );
 }
 
-function Bundles({ onBundle, onAsk }: { onBundle: (id: string) => void; onAsk: () => void }) {
+function Bundles({ onBundle }: { onBundle: (id: string) => void }) {
   return (
-    <section className="bundles">
+    <section className="bundles" aria-label="Bundles">
       <h2>Or start a bundle</h2>
-      <button type="button" className="mind-row" onClick={onAsk}>
-        <SmallSun size={26} />
-        What’s on your mind?
-      </button>
-      <div className="bundle-tiles">
-        {readyBundles.map((bundle) => (
-          <button
-            key={bundle.id}
-            type="button"
-            className="bundle-tile"
-            onClick={() => onBundle(bundle.id)}
-          >
-            <span className="bundle-name">{bundle.name}</span>
-            <span className="bundle-count">{bundle.verseIds.length} verses</span>
-          </button>
+      <ul className="bundle-shelf">
+        {readyBundles.map(({ id, name, verseIds }) => (
+          <li key={id}>
+            <button type="button" onClick={() => onBundle(id)}>
+              <BundleArt id={id} />
+              <strong>{name}</strong>
+              <span>{verseIds.length} verses</span>
+            </button>
+          </li>
         ))}
-      </div>
+      </ul>
     </section>
   );
 }

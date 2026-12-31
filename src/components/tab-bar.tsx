@@ -1,7 +1,7 @@
-import { BookOpen, Lightbulb, Plus, Sun, UserRound, type LucideIcon } from "lucide-react";
+import { BookOpen, Plus, Sun, UserRound, type LucideIcon } from "lucide-react";
 import type { CSSProperties } from "react";
 
-export type Tab = "home" | "mine" | "ask" | "you";
+export type Tab = "home" | "mine" | "you";
 
 type Item = { tab: Tab; label: string; Icon: LucideIcon };
 
@@ -9,14 +9,11 @@ const left: Item[] = [
   { tab: "home", label: "Today", Icon: Sun },
   { tab: "mine", label: "My verses", Icon: BookOpen },
 ];
-const right: Item[] = [
-  { tab: "ask", label: "Ideas", Icon: Lightbulb },
-  { tab: "you", label: "You", Icon: UserRound },
-];
-/** The middle place is for the round button. */
-const PLACE: Record<Tab, number> = { home: 0, mine: 1, ask: 3, you: 4 };
+const right: Item[] = [{ tab: "you", label: "You", Icon: UserRound }];
+/** The third place is for adding. */
+const PLACE: Record<Tab, number> = { home: 0, mine: 1, you: 3 };
 
-/** The bar at the bottom of the four main screens. It slides away while there is something to do. */
+/** The bar at the bottom of the three main screens. It slides away while there is something to do. */
 export function TabBar(props: {
   /** Nothing hides the bar. */
   tab: Tab | undefined;
@@ -46,10 +43,11 @@ export function TabBar(props: {
         />
       )}
       {left.map(button)}
-      <button type="button" className="tab-add" aria-label="Add verses" onClick={onAdd}>
+      <button type="button" className="tab tab-add" aria-label="Add verses" onClick={onAdd}>
         <span>
-          <Plus size={28} strokeWidth={2.8} aria-hidden="true" />
+          <Plus size={22} strokeWidth={3} aria-hidden="true" />
         </span>
+        Add
       </button>
       {right.map(button)}
     </nav>

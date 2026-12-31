@@ -10,9 +10,10 @@
 - [x] Show the word that was different, and fix just that part
 - [x] Verses come back on the return days, and sooner after a miss
 - [x] Add any verses from the whole Bible, or start a bundle
-- [x] What's on your mind: verses for a feeling or a moment
+- [x] Say what you are going through, and AI finds verses that fit
+- [x] Nine bundles with a picture, that leave out what you already have
 - [x] My verses: see them all, hear one, or remove one
-- [x] A bar at the bottom: Today, My verses, add, Ideas and You
+- [x] A bar at the bottom: Today, My verses, Add and You
 - [x] You: how far you have come, and settings for practice, sounds, the voice and your verses
 - [x] Smooth movement between screens
 - [x] Listening that compares how words sound, not how the phone wrote them

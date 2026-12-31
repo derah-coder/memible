@@ -41,7 +41,7 @@ a {
 .top-pill span,
 .hear-pill span,
 .tab,
-.tab-add span {
+.ask-chip {
   transition:
     transform 0.25s var(--smooth),
     background-color 0.25s,
@@ -58,18 +58,18 @@ a {
 .top-pill:active span,
 .hear-pill:active span,
 .tab:active,
-.tab-add:active span {
+.ask-chip:active {
   transform: scale(0.95);
 }
 /* A card from a stack lifts a little. */
 .back-card,
 .my-row,
-.idea-cards button {
+.bundle-shelf button {
   transition: transform 0.25s var(--smooth);
 }
 .back-card:active,
 .my-row:active,
-.idea-cards button:active {
+.bundle-shelf button:active {
   transform: translateY(-5px);
 }
 
@@ -90,7 +90,7 @@ a {
     background-color 0.2s,
     border-color 0.2s;
 }
-.idea-row,
+.found-row,
 .verse-row,
 .old-row,
 .menu button {

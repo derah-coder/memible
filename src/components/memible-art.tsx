@@ -132,7 +132,29 @@ export function SideSun() {
   );
 }
 
-/** The sun behind the cards on "What's on your mind?" */
+/** The one sun of Add verses. It moves from place to place, and turns while it looks. */
+export function TurningSun() {
+  return (
+    <svg className="turning-sun" viewBox="-72 -72 144 144" aria-hidden="true">
+      <g>
+        {Array.from({ length: 12 }, (_, i) => (
+          <rect
+            key={i}
+            x="42"
+            y="-3.5"
+            width={i % 2 ? 12 : 17}
+            height="7"
+            rx="3.5"
+            transform={`rotate(${30 * i})`}
+          />
+        ))}
+      </g>
+      <circle r="34" />
+    </svg>
+  );
+}
+
+/** The sun at the end of You. */
 export function RisingSun() {
   const rays = [18, 30, 22, 36, 26, 34, 24, 36, 20, 30, 18];
   return (

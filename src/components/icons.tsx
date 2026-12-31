@@ -21,7 +21,17 @@ export function Speaker({ size = 20, weight = 2.4 }: Props) {
   );
 }
 
-/** A small sun: known by heart, or a new idea. */
+/** Marks what AI does. */
+export function Sparkle({ size = 20 }: Props) {
+  return (
+    <svg className="sparkle" viewBox="0 0 24 24" width={size} height={size} aria-hidden="true">
+      <path d="M10 3.5c.9 5.1 2.9 7.1 8 8-5.1.9-7.1 2.9-8 8-.9-5.1-2.9-7.1-8-8 5.1-.9 7.1-2.9 8-8Z" />
+      <path d="M19 1.5c.4 2.2 1.3 3.1 3.5 3.5-2.2.4-3.1 1.3-3.5 3.5-.4-2.2-1.3-3.1-3.5-3.5 2.2-.4 3.1-1.3 3.5-3.5Z" />
+    </svg>
+  );
+}
+
+/** A small sun: known by heart. */
 export function SmallSun({ size = 20 }: Props) {
   return (
     <svg

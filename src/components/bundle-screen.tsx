@@ -2,7 +2,7 @@ import { Fragment, useState, type ReactNode } from "react";
 import type { Picked } from "./add-screen";
 import { NoInternet, ScreenTop, TogetherPicker } from "./ui-kit";
 import { useVerses } from "@/hooks/use-bible";
-import { placeOf, type BibleVerse } from "@/lib/bible";
+import { placeOf, versesIn, type BibleVerse } from "@/lib/bible";
 import { backLabel, capitalize, dateLabel, dayKey } from "@/lib/days";
 import { readyBundles } from "@/lib/picks";
 import {
@@ -37,8 +37,7 @@ export function BundlePreview(props: {
   const { verses, failed, retry } = useVerses(bundle?.verseIds ?? []);
   const [together, setTogether] = useState<boolean | undefined>();
   if (!bundle) return null;
-  const [first, second] = verses;
-  if (!first) {
+  if (verses.length === 0) {
     return (
       <div className="bundle-screen">
         <ScreenTop title={bundle.name} closeLabel="Back" onClose={onClose} />
@@ -46,59 +45,85 @@ export function BundlePreview(props: {
       </div>
     );
   }
-  const canChoose = canBeOne(verses);
+  const cards = props.progress.verses.map(({ id }) => versesIn(id));
+  const had = verses.filter(({ id }) => cards.some((card) => card.includes(id)));
+  const hasWhole = cards.some((card) => verses.every(({ id }) => card.includes(id)));
+  const canChoose = canBeOne(verses) && !hasWhole;
   const isOne = canChoose && (together ?? isBestAsOne(props.progress, verses));
+  /** One at a time, the ones they are learning already are not learned again. */
+  const fresh = isOne ? verses : verses.filter((verse) => !had.includes(verse));
+  const listed = fresh.length > 0 ? fresh : verses;
+  const [first, second] = listed;
   return (
     <div className="bundle-screen">
       <ScreenTop
         title={bundle.name}
-        sub={`${verses.length} verses, ${timeFor(isOne ? 1 : verses.length)}`}
+        sub={
+          fresh.length === 0
+            ? `You have all ${verses.length} verses.`
+            : `${countOf(fresh.length)}, ${timeFor(isOne ? 1 : fresh.length)}${isOne ? "" : hadLine(bundle, had)}`
+        }
         closeLabel="Back"
         onClose={onClose}
       />
       {canChoose && <TogetherPicker value={isOne} onChange={setTogether} />}
       <ol className="bundle-cards">
-        <NowCard
-          title={isOne ? `All ${verses.length} verses` : capitalize(nameIn(bundle, first.id))}
-          days={0}
-          text={first.text}
-          rule={
-            isOne
-              ? "You learn a verse, add the next, and end up saying it all."
-              : second
-                ? `Say it on ${LEARNED} days and ${nameIn(bundle, second.id)} opens.`
-                : ""
-          }
-          button={
-            <button
-              type="button"
-              className="gold-button"
-              onClick={() =>
-                onAdd({
-                  verses,
-                  name: bundle.name,
-                  mixed: bundle.mixed,
-                  ...(canChoose ? { together: isOne } : {}),
-                })
-              }
-            >
-              {verb === "Start" && !isOne
-                ? `Start with ${nameIn(bundle, first.id)}`
-                : `${verb} these ${verses.length} verses`}
-            </button>
-          }
-        />
-        {verses.slice(1).map((verse, i) => (
+        {first && (
+          <NowCard
+            title={isOne ? `All ${verses.length} verses` : capitalize(nameIn(bundle, first.id))}
+            days={0}
+            text={first.text}
+            rule={
+              fresh.length === 0
+                ? ""
+                : isOne
+                  ? "You learn a verse, add the next, and end up saying it all."
+                  : second
+                    ? `Say it on ${LEARNED} days and ${nameIn(bundle, second.id)} opens.`
+                    : ""
+            }
+            button={
+              fresh.length > 0 && (
+                <button
+                  type="button"
+                  className="gold-button"
+                  onClick={() =>
+                    onAdd({
+                      verses,
+                      name: bundle.name,
+                      mixed: bundle.mixed,
+                      ...(canChoose ? { together: isOne } : {}),
+                    })
+                  }
+                >
+                  {verb === "Start" && !isOne
+                    ? `Start with ${nameIn(bundle, first.id)}`
+                    : `${verb} ${fresh.length === 1 ? "this verse" : `these ${fresh.length} verses`}`}
+                </button>
+              )
+            }
+          />
+        )}
+        {listed.slice(1).map((verse, i) => (
           <Row
             key={verse.id}
             bundle={bundle}
             verse={verse}
-            side={i === 0 && !isOne ? "Next" : ""}
+            side={i === 0 && !isOne && fresh.length > 0 ? "Next" : ""}
           />
         ))}
       </ol>
     </div>
   );
+}
+
+const countOf = (count: number) => (count === 1 ? "1 verse" : `${count} verses`);
+
+/** Which ones are left out, because they are learning them already. */
+function hadLine(bundle: Named, had: BibleVerse[]): string {
+  const [first] = had;
+  if (!first) return "";
+  return `. You have ${had.length === 1 ? nameIn(bundle, first.id) : `${had.length} already`}.`;
 }
 
 /** A bundle part way: learned verses, the one being learned, then the ones waiting. */

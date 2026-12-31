@@ -3,7 +3,6 @@ import { useEffect, useState, type ReactElement, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { AddScreen, type Picked } from "@/components/add-screen";
 import { AllDoneScreen, BundleDoneScreen } from "@/components/all-done-screen";
-import { AskScreen, IdeaScreen } from "@/components/ask-screen";
 import { BackupRow, KeepScreen, NumbersScreen, RestoreScreen } from "@/components/backup-screens";
 import { BundlePreview, BundleProgress } from "@/components/bundle-screen";
 import { HomeScreen } from "@/components/home-screen";
@@ -67,8 +66,6 @@ const views = [
   "practice",
   "joined",
   "add",
-  "ask",
-  "idea",
   "bundle",
   "mine",
   "you",
@@ -90,7 +87,6 @@ type Search = {
   level?: Level;
   /** A ready-made bundle, before it is added. */
   bundle?: string;
-  topic?: string;
   /** For testing: see lib/progress.ts. */
   days?: number;
   demo?: 1;
@@ -106,13 +102,11 @@ function readSearch(raw: Record<string, unknown>): Search {
   const level = levels.find((name) => name === raw["level"]);
   const card = text(raw["card"]);
   const bundle = text(raw["bundle"]);
-  const topic = text(raw["topic"]);
   const days = raw["days"] === undefined || raw["days"] === "" ? NaN : Number(raw["days"]);
   if (view) search.view = view;
   if (card) search.card = card;
   if (level) search.level = level;
   if (bundle) search.bundle = bundle;
-  if (topic) search.topic = topic;
   if (Number.isFinite(days)) search.days = Math.trunc(days);
   if (isOn(raw["demo"])) search.demo = 1;
   if (isOn(raw["fresh"])) search.fresh = 1;
@@ -584,21 +578,9 @@ function Index() {
               back();
             }}
             onBundle={(id) => open({ view: "bundle", bundle: id })}
-            onAsk={() => open({ view: "ask" })}
             onClose={back}
           />
         );
-
-      case "ask":
-        return (
-          <AskScreen
-            onTopic={(id) => open({ view: "idea", topic: id })}
-            onClose={isNew ? back : undefined}
-          />
-        );
-
-      case "idea":
-        return <IdeaScreen topicId={search.topic ?? ""} verb={verb} onPick={add} onClose={back} />;
 
       case "bundle":
         if (search.bundle) {
@@ -742,9 +724,7 @@ function Index() {
 
   // Someone with no verses yet has the welcome screen instead of the bar.
   const tab =
-    shown === "mine" || shown === "you" || (!isNew && (shown === "home" || shown === "ask"))
-      ? shown
-      : undefined;
+    shown === "mine" || shown === "you" || (!isNew && shown === "home") ? shown : undefined;
   return (
     <main className={`phone ${tab ? "has-bar" : ""}`}>
       <Stage view={shown}>{screen()}</Stage>

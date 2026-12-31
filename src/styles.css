@@ -7,6 +7,7 @@
 @import "./styles/home.css";
 @import "./styles/practice.css";
 @import "./styles/add.css";
+@import "./styles/find.css";
 @import "./styles/my-verses.css";
 @import "./styles/welcome.css";
 @import "./styles/backup.css";
@@ -96,8 +97,6 @@ button:focus-visible {
 }
 /* These have a bar or a sheet at the bottom, so only the list between scrolls. */
 .phone > .add-screen,
-.phone > .ask-screen,
-.phone > .idea-screen,
 .phone > .old-screen,
 .phone > .my-screen {
   height: var(--screen);
@@ -399,16 +398,6 @@ button:focus-visible {
   .is-full .front-card {
     min-height: 310px;
   }
-  .ask-screen form {
-    min-height: 138px;
-    margin-top: 12px;
-  }
-  .help-card {
-    padding-top: 22px;
-  }
-  .help-card p {
-    margin: 8px 8px 16px;
-  }
 }
 @media (max-height: 600px) {
   .practice {
@@ -428,9 +417,6 @@ button:focus-visible {
   }
   .bundle-done .edge-card {
     margin-bottom: -72px;
-  }
-  .rising-sun:has(+ .help-card) {
-    visibility: hidden;
   }
   .welcome section {
     top: 63%;

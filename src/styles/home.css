@@ -1,4 +1,4 @@
-/* Top of the four main screens. The same height on each, so the title stays put. */
+/* Top of the three main screens. The same height on each, so the title stays put. */
 .topbar {
   flex: none;
   display: flex;

@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as CountRouteImport } from './routes/count'
+import { Route as FindRouteImport } from './routes/find'
 import { Route as RemindRouteImport } from './routes/remind'
 import { Route as RemindersRouteImport } from './routes/reminders'
 import { Route as VoiceClipRouteImport } from './routes/voice/$clip'
@@ -23,6 +24,11 @@ const IndexRoute = IndexRouteImport.update({
 const CountRoute = CountRouteImport.update({
   id: '/count',
   path: '/count',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const FindRoute = FindRouteImport.update({
+  id: '/find',
+  path: '/find',
   getParentRoute: () => rootRouteImport,
 } as any)
 const RemindRoute = RemindRouteImport.update({
@@ -44,6 +50,7 @@ const VoiceClipRoute = VoiceClipRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/count': typeof CountRoute
+  '/find': typeof FindRoute
   '/remind': typeof RemindRoute
   '/reminders': typeof RemindersRoute
   '/voice/$clip': typeof VoiceClipRoute
@@ -51,6 +58,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/count': typeof CountRoute
+  '/find': typeof FindRoute
   '/remind': typeof RemindRoute
   '/reminders': typeof RemindersRoute
   '/voice/$clip': typeof VoiceClipRoute
@@ -59,21 +67,31 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/count': typeof CountRoute
+  '/find': typeof FindRoute
   '/remind': typeof RemindRoute
   '/reminders': typeof RemindersRoute
   '/voice/$clip': typeof VoiceClipRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/count' | '/remind' | '/reminders' | '/voice/$clip'
+  fullPaths:
+    '/' | '/count' | '/find' | '/remind' | '/reminders' | '/voice/$clip'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/count' | '/remind' | '/reminders' | '/voice/$clip'
-  id: '__root__' | '/' | '/count' | '/remind' | '/reminders' | '/voice/$clip'
+  to: '/' | '/count' | '/find' | '/remind' | '/reminders' | '/voice/$clip'
+  id:
+    | '__root__'
+    | '/'
+    | '/count'
+    | '/find'
+    | '/remind'
+    | '/reminders'
+    | '/voice/$clip'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   CountRoute: typeof CountRoute
+  FindRoute: typeof FindRoute
   RemindRoute: typeof RemindRoute
   RemindersRoute: typeof RemindersRoute
   VoiceClipRoute: typeof VoiceClipRoute
@@ -93,6 +111,13 @@ declare module '@tanstack/react-router' {
       path: '/count'
       fullPath: '/count'
       preLoaderRoute: typeof CountRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/find': {
+      id: '/find'
+      path: '/find'
+      fullPath: '/find'
+      preLoaderRoute: typeof FindRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/remind': {
@@ -122,6 +147,7 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   CountRoute: CountRoute,
+  FindRoute: FindRoute,
   RemindRoute: RemindRoute,
   RemindersRoute: RemindersRoute,
   VoiceClipRoute: VoiceClipRoute,

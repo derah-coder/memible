@@ -16,6 +16,9 @@ export type Still = {
   settle: () => void;
 };
 
+const isTyped = (element: HTMLElement): element is HTMLInputElement | HTMLTextAreaElement =>
+  element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement;
+
 /** A copy that looks exactly like it does now, even half way through an animation. */
 export function stillOf(element: HTMLElement): Still {
   const copy = element.cloneNode(true) as HTMLElement;
@@ -33,16 +36,24 @@ export function stillOf(element: HTMLElement): Still {
         : ["opacity", "transform"];
     for (const name of names) twin.style.setProperty(name, now.getPropertyValue(name));
   }
-  const scrolled: [HTMLElement, number][] = [];
+  const scrolled: [HTMLElement, number, number][] = [];
   from.forEach((one, i) => {
     const twin = to[i];
-    if (twin && one.scrollTop > 0) scrolled.push([twin, one.scrollTop]);
-    if (one instanceof HTMLInputElement && twin instanceof HTMLInputElement) twin.value = one.value;
+    if (!twin) return;
+    if (one.scrollTop > 0 || one.scrollLeft > 0)
+      scrolled.push([twin, one.scrollTop, one.scrollLeft]);
+    // What was typed isn't part of a clone.
+    if (isTyped(one) && isTyped(twin)) twin.value = one.value;
   });
   copy.classList.add("is-leaving");
   copy.inert = true;
   copy.setAttribute("aria-hidden", "true");
-  return { copy, settle: () => scrolled.forEach(([twin, top]) => (twin.scrollTop = top)) };
+  const settle = () =>
+    scrolled.forEach(([twin, top, left]) => {
+      twin.scrollTop = top;
+      twin.scrollLeft = left;
+    });
+  return { copy, settle };
 }
 
 /** Moves something to how the frame says, from how it is now. */
