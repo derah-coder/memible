@@ -1,7 +1,7 @@
 import { Minus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { SmallSun, Speaker } from "./icons";
-import { ScreenTop, Sheet } from "./ui-kit";
+import { Sheet, TabTop } from "./ui-kit";
 import { versesIn } from "@/lib/bible";
 import { backLabel, capitalize, dateLabel, dayKey, monthLabel } from "@/lib/days";
 import { bundleOf, nameIn, type Progress } from "@/lib/plan";
@@ -15,7 +15,6 @@ type Props = {
   today: Date;
   onSay: (verse: Verse) => void;
   onRemove: (verse: Verse) => void;
-  onClose: () => void;
 };
 
 export function MyVersesScreen(props: Props) {
@@ -61,10 +60,8 @@ export function MyVersesScreen(props: Props) {
 
   return (
     <div className="my-screen">
-      <ScreenTop
+      <TabTop
         title="My verses"
-        closeLabel="Back"
-        onClose={props.onClose}
         action={
           verses.length > 0 && (
             <button

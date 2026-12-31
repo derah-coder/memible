@@ -1,6 +1,9 @@
-/* The bar at the bottom of the two main screens */
+/* The bar at the bottom of the four main screens */
 .phone {
-  --bar-height: calc(66px + max(6px, var(--safe)));
+  --bar-height: calc(64px + max(8px, var(--safe)));
+  /* How far the round Add button comes up out of the bar. Whatever is last on a screen needs that
+     much room below it. */
+  --bar-lift: 38px;
 }
 .tab-bar {
   position: fixed;
@@ -8,11 +11,10 @@
   bottom: 0;
   left: 50%;
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   align-items: start;
   width: min(100%, 390px);
   height: var(--bar-height);
-  padding: 8px 6px 0;
   background: var(--white);
   box-shadow: 0 -2px 14px color-mix(in srgb, var(--ink) 10%, transparent);
   transform: translateX(-50%);
@@ -27,19 +29,19 @@
 }
 .tab-bar[data-away] {
   visibility: hidden;
-  transform: translate(-50%, calc(100% + 30px));
+  transform: translate(-50%, calc(100% + var(--bar-lift) + 30px));
 }
 .tab {
   position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
-  height: 54px;
-  padding-top: 3px;
+  gap: 6px;
+  height: 64px;
+  padding-top: 12px;
   color: var(--grey);
-  font-size: 12.5px;
-  line-height: 1.3;
+  font-size: min(12.5px, 3.6vw);
+  line-height: 17px;
   font-weight: 800;
   white-space: nowrap;
 }
@@ -51,10 +53,10 @@
 .tab-mark {
   position: absolute;
   z-index: -1;
-  top: 8px;
-  left: 6px;
-  width: calc((100% - 12px) / 3);
-  height: 30px;
+  top: 9px;
+  left: 0;
+  width: 20%;
+  height: 32px;
   transform: translateX(calc(var(--place) * 100%));
   transition: transform 0.4s var(--smooth);
 }
@@ -64,24 +66,30 @@
   width: min(54px, 90%);
   height: 100%;
   margin: 0 auto;
-  border-radius: 15px;
+  border-radius: 16px;
   background: var(--sky);
 }
 /* Adding is something to do, not a place to be, so it is always dark. */
 .tab-add {
-  gap: 0;
-  padding-top: 0;
+  padding-top: 43px;
   color: var(--ink);
+  font-weight: 900;
 }
 .tab-add span {
+  position: absolute;
+  top: -32px;
+  left: 50%;
   display: grid;
   place-items: center;
-  width: 54px;
-  height: 30px;
-  margin-bottom: 1px;
-  border-radius: 15px;
+  width: 68px;
+  height: 68px;
+  margin-left: -34px;
+  border-radius: 50%;
   background: var(--ink);
   color: var(--white);
+  box-shadow:
+    0 0 0 6px var(--white),
+    0 10px 20px color-mix(in srgb, var(--ink) 22%, transparent);
 }
 
 /* The screens above it end where the bar begins. */
@@ -93,58 +101,22 @@
   overflow: hidden auto;
 }
 .has-bar .toast {
-  bottom: calc(var(--bar-height) + 16px);
+  bottom: calc(var(--bar-height) + var(--bar-lift) + 12px);
 }
 
 /* You */
-.you-card {
-  position: relative;
-  display: flex;
-  margin: 0;
-  padding: 20px 8px 18px;
-  border-radius: 22px;
-  background: var(--ink);
-  color: var(--white);
-  text-align: center;
-  box-shadow: 0 10px 24px color-mix(in srgb, var(--ink) 14%, transparent);
-}
-.you-card > * {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  margin: 0;
-}
-.you-card span {
-  display: flex;
-  align-items: center;
-  gap: 1px;
-  color: var(--sky);
-  font-size: min(15px, 4vw);
-  line-height: 1.4;
-  font-weight: 700;
-}
-.you-card strong {
-  font-size: 34px;
-  line-height: 1.15;
-  font-weight: 900;
-  letter-spacing: -0.03em;
-}
-.rising-sun {
-  flex: none;
-  display: block;
-  width: 100%;
-  max-width: 350px;
-  height: 124px;
-  margin: 6px auto 0;
-  overflow: hidden;
-}
 .row-group {
   flex: none;
   margin-top: 24px;
 }
 .row-group:last-child {
   margin-bottom: 28px;
+}
+.topbar + .row-group {
+  margin-top: 4px;
+}
+.you-screen > .row-group:last-child {
+  margin-bottom: calc(24px + var(--bar-lift));
 }
 .row-group > h2 {
   margin: 0 4px 10px;

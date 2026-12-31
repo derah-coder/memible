@@ -49,8 +49,6 @@ type Props = {
   onPick: (verse: Verse) => void;
   onStart: () => void;
   onBundle: (verse: Verse) => void;
-  /** To all of their verses. */
-  onMine: () => void;
 };
 
 export function HomeScreen(props: Props) {
@@ -68,14 +66,7 @@ export function HomeScreen(props: Props) {
   const isNew = front.said === 0 && !front.old;
   return (
     <div className={`home ${welcome ? "is-welcome" : ""} ${isFull ? "is-full" : ""}`}>
-      <TabTop
-        title={welcome ? "Welcome back" : "Today’s cards"}
-        action={
-          <button type="button" className="text-link" onClick={props.onMine}>
-            My verses
-          </button>
-        }
-      />
+      <TabTop title={welcome ? "Welcome back" : "Today’s cards"} />
       {welcome && (
         <div className="welcome-line">
           <p>

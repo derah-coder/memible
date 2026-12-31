@@ -1,11 +1,10 @@
 import { Component, createRef, useLayoutEffect, type ReactElement, type RefObject } from "react";
+import { tabs } from "@/lib/tabs";
 import { glide, isCalm, removeAfter, SMOOTH, stillOf, type Still } from "@/lib/leaving";
 
 const TIME = 500;
 const FADE = 260;
 
-/** From left to right in the bar at the bottom. */
-const TABS = ["home", "you"];
 /** How far in the other screens are. */
 const DEPTH: Record<string, number> = {
   first: 1,
@@ -15,7 +14,6 @@ const DEPTH: Record<string, number> = {
   numbers: 1,
   impact: 1,
   remind: 1,
-  mine: 1,
   add: 2,
   bundle: 3,
   find: 3,
@@ -33,7 +31,10 @@ export function moveBetween(from: string, to: string): Move {
   if (isSaying(from) && isSaying(to)) return "next";
   if (from === to) return to === "home" ? "front" : "fade";
   if (from === "splash") return "fade";
-  const [was, is] = [TABS.indexOf(from), TABS.indexOf(to)];
+  const [was, is] = [from, to].map((view) => tabs.findIndex((tab) => tab === view)) as [
+    number,
+    number,
+  ];
   if (was >= 0 && is >= 0) return is > was ? "tab-on" : "tab-back";
   // These come up from the bottom, and have a cross to go back down.
   if (isSaying(to) || (to === "add" && was >= 0)) return "up";

@@ -13,8 +13,9 @@
 - [x] Say what you are going through, and AI finds verses that fit, alone or a few in a row. Add one, some or all
 - [x] Nine bundles with a picture, that leave out what you already have
 - [x] My verses: see them all, hear one, or remove one
-- [x] A bar at the bottom: Today, Add and You
-- [x] You: how far you have come, and settings for practice, sounds, the voice and your verses
+- [x] A bar at the bottom: Today, My verses, a big Add, Progress and You
+- [x] Progress: how many verses, how long they stay, and the words you said this week
+- [x] You: settings for practice, sounds, the voice and your verses
 - [x] Smooth movement between screens
 - [x] Listening that compares how words sound, not how the phone wrote them
 - [x] Notice when someone is saying other words, and let them try again

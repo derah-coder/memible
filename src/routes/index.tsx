@@ -10,9 +10,10 @@ import { Splash } from "@/components/memible-art";
 import { ImpactRow, ImpactScreen } from "@/components/impact-screen";
 import { MyVersesScreen } from "@/components/my-verses-screen";
 import { PracticeScreen } from "@/components/practice-screen";
+import { ProgressScreen } from "@/components/progress-screen";
 import { ReminderRow, RemindScreen } from "@/components/remind-screen";
 import { Stage } from "@/components/stage";
-import { TabBar, type Tab } from "@/components/tab-bar";
+import { TabBar } from "@/components/tab-bar";
 import { TapScreen } from "@/components/tap-screen";
 import { Toast, type Notice } from "@/components/toast";
 import { FirstVerseScreen, OldVersesScreen, WelcomeScreen } from "@/components/welcome-screens";
@@ -59,6 +60,7 @@ import {
   type Sitting,
 } from "@/lib/sitting";
 import { playSound, wakeSounds, type Sound } from "@/lib/sounds";
+import { isTab, type Tab } from "@/lib/tabs";
 import { turnsOn } from "@/lib/turns";
 import type { Verse } from "@/lib/verses";
 
@@ -69,6 +71,7 @@ const views = [
   "add",
   "bundle",
   "mine",
+  "progress",
   "you",
   "first",
   "old",
@@ -445,7 +448,6 @@ function Index() {
           onStart={(verse) => begin(startSitting("today", verse.id, progress, today))}
           onMore={more && (() => begin(more))}
           onLeave={(verse) => keep(leaveForTomorrow(progress, verse.id))}
-          onMine={() => open({ view: "mine" })}
           reminder={reminder.isOn ? clockLabel(reminder.time) : undefined}
           onRemind={
             reminder.isReady && reminder.way === "can" && !reminder.isOn && !reminder.isRefused
@@ -471,7 +473,6 @@ function Index() {
         onPick={(verse) => choose(verse.id)}
         onStart={() => begin(startSitting("today", front.id, progress, today, picked))}
         onBundle={(verse) => open({ view: "bundle", card: verse.id })}
-        onMine={() => open({ view: "mine" })}
       />
     );
   };
@@ -623,22 +624,22 @@ function Index() {
             today={today}
             onSay={(verse) => begin(startOne(progress, verse.id, today))}
             onRemove={remove}
-            onClose={back}
           />
         );
+
+      case "progress":
+        return <ProgressScreen progress={progress} today={today} />;
 
       case "you":
         return (
           <YouScreen
             progress={progress}
-            today={today}
             way={way}
             onSettings={(settings) => {
               if (settings.way) setWay(undefined);
               keep({ ...progress, settings: { ...progress.settings, ...settings } });
             }}
             onStartOver={startOver}
-            onMine={() => open({ view: "mine" })}
             isBackedUp={backup.email !== undefined}
             reminder={
               <ReminderRow
@@ -730,7 +731,7 @@ function Index() {
   };
 
   // Someone with no verses yet has the welcome screen instead of the bar.
-  const tab = shown === "you" || (!isNew && shown === "home") ? shown : undefined;
+  const tab = isTab(shown) && !(isNew && shown === "home") ? shown : undefined;
   return (
     <main className={`phone ${tab ? "has-bar" : ""}`}>
       <Stage view={shown}>{screen()}</Stage>

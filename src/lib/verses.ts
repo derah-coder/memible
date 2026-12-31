@@ -129,6 +129,15 @@ const demo: Demo[] = [
   ],
 ];
 
+/** Words said, by how many days ago. */
+const demoSaid = { 61: 150, 21: 240, 7: 305, 5: 190, 4: 344, 2: 268, 1: 412 };
+
+export function demoWords(today: Date): Record<string, number> {
+  return Object.fromEntries(
+    Object.entries(demoSaid).map(([ago, words]) => [dayKey(shiftDays(today, -ago)), words]),
+  );
+}
+
 export function demoVerses(today: Date): Verse[] {
   return demo.map(([id, reference, text, said = 0, step = 0, ago = 0, next = 0]) => ({
     id,

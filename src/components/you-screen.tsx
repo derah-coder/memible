@@ -11,14 +11,12 @@ import {
   Volume2,
 } from "lucide-react";
 import { useState, type ReactNode } from "react";
-import { RisingSun } from "./memible-art";
 import { PickRow, RowGroup, RowText, SwitchRow } from "./rows";
 import { Sheet, TabTop } from "./ui-kit";
 import { countVerses } from "@/lib/backup";
 import { canListen } from "@/lib/listener";
-import { wordsSaid, type Progress, type Settings } from "@/lib/plan";
+import type { Progress, Settings } from "@/lib/plan";
 import type { Way } from "@/lib/practice";
-import { isByHeart } from "@/lib/schedule";
 import { playSound, setSounds, soundsOn } from "@/lib/sounds";
 import type { Size } from "@/lib/verses";
 import { readsSlowly, setReadsSlowly } from "@/lib/voice";
@@ -36,16 +34,13 @@ const WAYS: readonly (readonly [Way, string])[] = [
   ["check", "Check myself"],
 ];
 
-/** How far they have come, and what can be set. Every change is saved straight away. */
+/** What can be set. Every change is saved straight away. */
 export function YouScreen(props: {
   progress: Progress;
-  today: Date;
   /** How they go through a verse now, which may have changed on a card. */
   way: Way;
   onSettings: (settings: Settings) => void;
   onStartOver: () => void;
-  /** To all of their verses. */
-  onMine: () => void;
   /** The row about the daily reminder, once that is set up. */
   reminder: ReactNode;
   /** The row about the backup, once that is set up. */
@@ -54,35 +49,14 @@ export function YouScreen(props: {
   /** The row to the owner's page. Nothing for everyone else. */
   impact: ReactNode;
 }) {
-  const { progress, today, way, onSettings } = props;
-  const heart = progress.verses.filter(isByHeart);
+  const { progress, way, onSettings } = props;
   const count = countVerses(progress);
-  const { words } = wordsSaid(progress, today);
   const { size = "full" } = progress.settings ?? {};
   // A browser that can't listen isn't offered it.
   const ways = canListen() ? WAYS : WAYS.filter(([one]) => one !== "say");
   return (
     <div className="you-screen">
       <TabTop title="You" />
-      <RisingSun />
-      <div className="you-card">
-        <button type="button" onClick={props.onMine}>
-          <strong>{count}</strong>
-          <span>
-            {count === 1 ? "verse" : "verses"}
-            <ChevronRight size={16} strokeWidth={3} aria-hidden="true" />
-          </span>
-        </button>
-        <p>
-          <strong>{countVerses({ ...progress, verses: heart })}</strong>
-          <span>by heart</span>
-        </p>
-        <p>
-          <strong>{words}</strong>
-          <span>{words === 1 ? "word today" : "words today"}</span>
-        </p>
-      </div>
-
       {props.impact && <RowGroup label="Only you see this">{props.impact}</RowGroup>}
       <RowGroup label="Practice">
         <PickRow

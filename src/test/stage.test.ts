@@ -5,8 +5,9 @@ describe("moveBetween", () => {
   it("follows the bar from left to right", () => {
     expect(moveBetween("home", "you")).toBe("tab-on");
     expect(moveBetween("you", "home")).toBe("tab-back");
-    expect(moveBetween("home", "mine")).toBe("on");
-    expect(moveBetween("mine", "you")).toBe("back");
+    expect(moveBetween("home", "mine")).toBe("tab-on");
+    expect(moveBetween("mine", "progress")).toBe("tab-on");
+    expect(moveBetween("you", "progress")).toBe("tab-back");
   });
 
   it("brings practice and adding up from the bottom, and takes them back down", () => {

@@ -154,7 +154,7 @@ export function TurningSun() {
   );
 }
 
-/** The sun at the end of You. */
+/** The sun at the top of Progress. */
 export function RisingSun() {
   const rays = [18, 30, 22, 36, 26, 34, 24, 36, 20, 30, 18];
   return (

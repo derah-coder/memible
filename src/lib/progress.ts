@@ -1,7 +1,7 @@
 /** The only place that reads and writes this device's saved progress. */
 import { dayKey } from "./days";
 import { newProgress, type Progress } from "./plan";
-import { demoVerses, type Verse } from "./verses";
+import { demoVerses, demoWords, type Verse } from "./verses";
 
 const REAL_KEY = "memible.progress.v2";
 /** Testing works on this copy, so it can never change the real progress. */
@@ -82,7 +82,9 @@ export function loadProgress(today: Date, testing?: Testing, now = today): Progr
   // Going back to an earlier day starts over, or the verses would have come from the future.
   const fits = copy?.from === testing && (copy?.day ?? "") <= dayKey(today);
   if (fits && isProgress(copy?.progress)) return copy.progress;
-  if (testing === "demo") return newProgress(demoVerses(now));
+  if (testing === "demo") {
+    return { ...newProgress(demoVerses(now)), wordsByDay: demoWords(now) };
+  }
   if (testing === "fresh") return newProgress();
   return readReal() ?? newProgress();
 }

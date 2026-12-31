@@ -1,16 +1,28 @@
-import { Plus, Sun, UserRound, type LucideIcon } from "lucide-react";
+import {
+  BookOpen,
+  ChartNoAxesColumnIncreasing,
+  Plus,
+  Sun,
+  UserRound,
+  type LucideIcon,
+} from "lucide-react";
 import type { CSSProperties } from "react";
-
-export type Tab = "home" | "you";
+import { tabs, type Tab } from "@/lib/tabs";
 
 type Item = { tab: Tab; label: string; Icon: LucideIcon };
 
-const today: Item = { tab: "home", label: "Today", Icon: Sun };
-const you: Item = { tab: "you", label: "You", Icon: UserRound };
 /** The middle is for adding. */
-const PLACE: Record<Tab, number> = { home: 0, you: 2 };
+const LEFT: Item[] = [
+  { tab: "home", label: "Today", Icon: Sun },
+  { tab: "mine", label: "My verses", Icon: BookOpen },
+];
+const RIGHT: Item[] = [
+  { tab: "progress", label: "Progress", Icon: ChartNoAxesColumnIncreasing },
+  { tab: "you", label: "You", Icon: UserRound },
+];
+const placeOf = (tab: Tab) => tabs.indexOf(tab) + (RIGHT.some((item) => item.tab === tab) ? 1 : 0);
 
-/** The bar at the bottom of the two main screens. It slides away while there is something to do. */
+/** The bar at the bottom of the four main screens. It slides away while there is something to do. */
 export function TabBar(props: {
   /** Nothing hides the bar. */
   tab: Tab | undefined;
@@ -26,7 +38,7 @@ export function TabBar(props: {
       aria-current={tab === own ? "page" : undefined}
       onClick={() => onTab(own)}
     >
-      <Icon size={24} strokeWidth={2.4} aria-hidden="true" />
+      <Icon size={25} strokeWidth={2.4} aria-hidden="true" />
       {label}
     </button>
   );
@@ -35,18 +47,18 @@ export function TabBar(props: {
       {tab && (
         <span
           className="tab-mark"
-          style={{ "--place": PLACE[tab] } as CSSProperties}
+          style={{ "--place": placeOf(tab) } as CSSProperties}
           aria-hidden="true"
         />
       )}
-      {button(today)}
+      {LEFT.map(button)}
       <button type="button" className="tab tab-add" aria-label="Add verses" onClick={onAdd}>
         <span>
-          <Plus size={22} strokeWidth={3} aria-hidden="true" />
+          <Plus size={34} strokeWidth={2.8} aria-hidden="true" />
         </span>
         Add
       </button>
-      {button(you)}
+      {RIGHT.map(button)}
     </nav>
   );
 }

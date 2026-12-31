@@ -29,8 +29,6 @@ type Props = {
   reminder: string | undefined;
   /** Nothing once they have chosen, or when this phone can't. */
   onRemind: (() => void) | undefined;
-  /** To all of their verses. */
-  onMine: () => void;
 };
 
 export function AllDoneScreen(props: Props) {
@@ -44,9 +42,6 @@ export function AllDoneScreen(props: Props) {
   const count = wordsSaid(progress, today);
   return (
     <div className={`all-done ${offered ? "has-next" : ""}`}>
-      <button type="button" className="text-link to-mine" onClick={props.onMine}>
-        My verses
-      </button>
       <FullSun
         words={words.length > 0 ? words : QUIET_DAY}
         extra={extraTurns(progress.verses, today)}

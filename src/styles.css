@@ -9,6 +9,7 @@
 @import "./styles/add.css";
 @import "./styles/find.css";
 @import "./styles/my-verses.css";
+@import "./styles/progress.css";
 @import "./styles/welcome.css";
 @import "./styles/backup.css";
 @import "./styles/impact.css";
@@ -308,7 +309,7 @@ button:focus-visible {
     bottom: calc(100svh - 24px - var(--screen) + 18px);
   }
   .has-bar .toast {
-    bottom: calc(100svh - 24px - var(--screen) + var(--bar-height) + 30px);
+    bottom: calc(100svh - 24px - var(--screen) + var(--bar-height) + var(--bar-lift) + 12px);
   }
   .tab-bar {
     bottom: calc(100svh - 24px - var(--screen));
