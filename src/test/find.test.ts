@@ -21,6 +21,7 @@ const idsOf = (content: unknown) => {
 };
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
@@ -186,8 +187,18 @@ describe("The server part", () => {
     expect(sent(fetched, 0)).toHaveProperty("response_format");
     expect(Object.keys(sent(fetched, 1))).toEqual(["model", "messages"]);
   });
+  it("waits its turn when too many ask at once", async () => {
+    vi.stubEnv("LOVABLE_API_KEY", "a-key");
+    vi.useFakeTimers();
+    const fetched = gateway([429, ""], [429, ""], [200, written([one("PSA", 23, 1)])]);
+    const asked = ask({ text: "a new job" });
+    await vi.advanceTimersByTimeAsync(6000);
+    expect(await asked).toMatchObject({ finds: [{ id: "PSA.23.1" }] });
+    expect(fetched).toHaveBeenCalledTimes(3);
+  });
   it("says what went wrong, and never writes down what they wrote", async () => {
     vi.stubEnv("LOVABLE_API_KEY", "a-key");
+    vi.useFakeTimers();
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     for (const [status, problem] of [
       [402, "credits"],
@@ -195,7 +206,9 @@ describe("The server part", () => {
       [500, "failed"],
     ] as const) {
       gateway([status, ""]);
-      expect(await ask({ text: "my secret sorrow" })).toEqual({ problem });
+      const asked = ask({ text: "my secret sorrow" });
+      await vi.advanceTimersByTimeAsync(6000);
+      expect(await asked).toEqual({ problem });
     }
     gateway([200, null]);
     expect(await ask({ text: "my secret sorrow" })).toEqual({ problem: "failed" });

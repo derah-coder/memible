@@ -11,6 +11,8 @@ const GATEWAY = "https://ai.gateway.lovable.dev/v1/chat/completions";
  */
 const MODEL = "openai/gpt-6.2-sol";
 const PATIENCE = 20_000;
+/** The gateway takes only a few at the same moment, so one it turns away waits this long. */
+const WAITS = [1200, 3000];
 const MOST_BYTES = 6_000;
 const MOST_SEEN = 80;
 
@@ -77,8 +79,15 @@ async function ask({ text, seen }: Wanted, key: string): Promise<FindAnswer> {
       }),
       signal,
     });
-  let response = await send(HELD);
-  if (response.status === 400) response = await send({});
+  let extra: object = HELD;
+  let response = await send(extra);
+  if (response.status === 400) response = await send((extra = {}));
+  for (const wait of WAITS) {
+    if (response.status !== 429) break;
+    // Not all at the same moment again.
+    await new Promise((resolve) => setTimeout(resolve, wait * (0.7 + 0.6 * Math.random())));
+    response = await send(extra);
+  }
   if (!response.ok) {
     console.error(`Finding verses: the gateway answered ${response.status}`);
     if (response.status === 402) return { problem: "credits" };
