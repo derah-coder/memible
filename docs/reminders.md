@@ -125,9 +125,9 @@ make one that calls a web address.
 
 Lovable's scheduling refuses any address that doesn't start with `/api/public/`.
 
-A call with nobody due does nothing. The address is safe for anyone to call: it only sends what was
-due anyway, and takes each reminder out before it sends it. A check that lets in only the job
-(`authenticateCronRequest`) is fine too.
+A call with nobody due does nothing. Only the job can call it: `authenticateCronRequest` turns everyone
+else away, with a secret Lovable keeps. Each reminder is taken out before it is sent, so nobody ever
+gets one twice.
 
 Each call wakes 20 phones. When more than that are due at the same moment, the rest get theirs a
 quarter of an hour later, and anything two hours late is skipped. If that starts to happen, let the

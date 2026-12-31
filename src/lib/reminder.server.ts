@@ -58,8 +58,8 @@ export async function answerSave(request: Request): Promise<Response> {
 }
 
 /**
- * Anyone may call this. It only does what was due anyway, and each reminder is taken out before it
- * is sent, so nobody ever gets one twice.
+ * Only Lovable's timer gets here (src/routes/api/public/remind.ts). Each reminder is taken out before
+ * it is sent, so nobody ever gets one twice.
  */
 export async function answerSend(): Promise<Response> {
   const due = await ask<string[] | null>("take_reminders", { p_most: AT_ONCE }).catch(() => []);
