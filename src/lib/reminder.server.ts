@@ -5,7 +5,7 @@ import { isAddress, readWake } from "./reminder";
 import { answer, readOwn } from "./request.server";
 
 const MOST_BYTES = 4000;
-/** Hosting only allows so many calls in one go. The timer asks again when there are more. */
+/** Hosting only allows so many calls in one go. The rest wait for the next time the timer runs. */
 const AT_ONCE = 20;
 
 async function ask<T>(name: string, data: Record<string, unknown>): Promise<T> {

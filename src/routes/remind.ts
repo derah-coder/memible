@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 
-/** The database calls this every quarter of an hour when something is due: see docs/reminders.md. */
+/** A timer calls this every quarter of an hour: see docs/reminders.md. */
 export const Route = createFileRoute("/remind")({
   server: {
     handlers: {

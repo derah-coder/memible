@@ -8,20 +8,16 @@ connected to a person, an email or a verse.
 - `src/lib/push.ts` asks the phone for its address and leaves the notes for `public/sw.js`, which
   shows the right one when it is woken.
 - `/reminders` saves the times, and `/remind` wakes every phone that is due.
-- The timer below runs every quarter of an hour. It calls `/remind` only when someone is due.
+- A timer calls `/remind` every quarter of an hour.
 
-It needs one thing that is set up in Lovable, not here: the migration below. Run it exactly as it
-is. It is a timer in the database and not a workflow, because a workflow starts at any minute within
-the hour and these have to come on time. No secrets are needed. The server makes the key it signs
-with by itself, and keeps it in `reminder_key`. If that row is ever lost, every phone gets a new
-address the next time the app is opened.
+It needs two things that are set up in Lovable, not here: the migration, run exactly as it is, and
+then the timer. No secrets are needed. The server makes the key it signs with by itself, and keeps
+it in `reminder_key`. If that row is ever lost, every phone gets a new address the next time the app
+is opened.
 
-## Migration
+## 1. Migration
 
 ```sql
-CREATE EXTENSION IF NOT EXISTS pg_cron;
-CREATE EXTENSION IF NOT EXISTS pg_net;
-
 -- The key every reminder is signed with. There is only ever one.
 CREATE TABLE public.reminder_key (
   id boolean PRIMARY KEY DEFAULT true CHECK (id),
@@ -116,21 +112,21 @@ GRANT EXECUTE ON FUNCTION public.reminder_key(jsonb) TO service_role;
 GRANT EXECUTE ON FUNCTION public.save_reminder(text, text, timestamptz[]) TO service_role;
 GRANT EXECUTE ON FUNCTION public.take_reminders(integer) TO service_role;
 GRANT EXECUTE ON FUNCTION public.forget_reminders(text[]) TO service_role;
-
--- Every quarter of an hour. Each call wakes 20 phones, and with nobody due there is no call.
-SELECT cron.schedule(
-  'memible-reminders',
-  '*/15 * * * *',
-  $$
-    SELECT net.http_post(
-      url := 'https://memible.lovable.app/remind',
-      body := '{}'::jsonb,
-      timeout_milliseconds := 30000
-    )
-    FROM generate_series(1, (
-      SELECT least(50, ceil(count(*) / 20.0))::integer
-      FROM public.reminders WHERE next_at <= now()
-    ));
-  $$
-);
 ```
+
+## 2. Timer
+
+A scheduled job made with Lovable's managed HTTP scheduling. Lovable doesn't allow a migration to
+make one that calls a web address.
+
+- Name: `memible-reminders`
+- When: `*/15 * * * *`
+- What: `POST` to `/remind` on the published app, with the body `{}`
+
+A call with nobody due does nothing. `/remind` is safe for anyone to call: it only sends what was due
+anyway, and takes each reminder out before it sends it. A check that lets in only the job
+(`authenticateCronRequest`) is fine too.
+
+Each call wakes 20 phones. When more than that are due at the same moment, the rest get theirs a
+quarter of an hour later, and anything two hours late is skipped. If that starts to happen, let the
+job run every 5 minutes.
