@@ -148,7 +148,7 @@ function EmailSteps(props: {
                 noValidate
               >
                 <input
-                  className="email numbers"
+                  className="email code-numbers"
                   aria-label="The numbers"
                   type="text"
                   inputMode="numeric"
@@ -249,7 +249,7 @@ export function NumbersScreen(props: { numbers: string; onClose: () => void }) {
           where it says “Check your email”
         </p>
         <p className="sr-only">{[...numbers].join(" ")}</p>
-        <div className="email numbers" aria-hidden="true">
+        <div className="email code-numbers" aria-hidden="true">
           <span>{numbers.slice(0, half)}</span>
           <span>{numbers.slice(half)}</span>
         </div>

@@ -68,7 +68,7 @@
 }
 
 /* As the link's page shows them, in two halves, and where they are typed. */
-.numbers {
+.code-numbers {
   margin-top: 18px;
   font-size: 28px;
   font-weight: 900;
@@ -76,7 +76,7 @@
   text-align: center;
   text-indent: 0.12em;
 }
-div.numbers {
+div.code-numbers {
   display: flex;
   align-items: center;
   justify-content: center;
