@@ -7,8 +7,8 @@ connected to a person, an email or a verse.
 - `src/lib/reminder.ts` decides on which days there is one and what it says.
 - `src/lib/push.ts` asks the phone for its address and leaves the notes for `public/sw.js`, which
   shows the right one when it is woken.
-- `/reminders` saves the times, and `/remind` wakes every phone that is due.
-- A timer calls `/remind` every quarter of an hour.
+- `/reminders` saves the times, and `/api/public/remind` wakes every phone that is due.
+- A timer calls `/api/public/remind` every quarter of an hour.
 
 It needs two things that are set up in Lovable, not here: the migration, run exactly as it is, and
 then the timer. No secrets are needed. The server makes the key it signs with by itself, and keeps
@@ -121,10 +121,12 @@ make one that calls a web address.
 
 - Name: `memible-reminders`
 - When: `*/15 * * * *`
-- What: `POST` to `/remind` on the published app, with the body `{}`
+- What: `POST` to `/api/public/remind` on the published app, with the body `{}`
 
-A call with nobody due does nothing. `/remind` is safe for anyone to call: it only sends what was due
-anyway, and takes each reminder out before it sends it. A check that lets in only the job
+Lovable's scheduling refuses any address that doesn't start with `/api/public/`.
+
+A call with nobody due does nothing. The address is safe for anyone to call: it only sends what was
+due anyway, and takes each reminder out before it sends it. A check that lets in only the job
 (`authenticateCronRequest`) is fine too.
 
 Each call wakes 20 phones. When more than that are due at the same moment, the rest get theirs a

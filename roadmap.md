@@ -42,6 +42,6 @@
 
 ## Reminders database
 
-- [ ] Run the migration in docs/reminders.md exactly as written
+- [x] Run the migration in docs/reminders.md exactly as written
 - [ ] Make the timer in docs/reminders.md with managed HTTP scheduling
 - [ ] Check on a real iPhone and a real Android phone that one arrives

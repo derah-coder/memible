@@ -12,9 +12,9 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as CountRouteImport } from './routes/count'
 import { Route as FindRouteImport } from './routes/find'
-import { Route as RemindRouteImport } from './routes/remind'
 import { Route as RemindersRouteImport } from './routes/reminders'
 import { Route as VoiceClipRouteImport } from './routes/voice/$clip'
+import { Route as ApiPublicRemindRouteImport } from './routes/api/public/remind'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -31,11 +31,6 @@ const FindRoute = FindRouteImport.update({
   path: '/find',
   getParentRoute: () => rootRouteImport,
 } as any)
-const RemindRoute = RemindRouteImport.update({
-  id: '/remind',
-  path: '/remind',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const RemindersRoute = RemindersRouteImport.update({
   id: '/reminders',
   path: '/reminders',
@@ -46,55 +41,71 @@ const VoiceClipRoute = VoiceClipRouteImport.update({
   path: '/voice/$clip',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicRemindRoute = ApiPublicRemindRouteImport.update({
+  id: '/api/public/remind',
+  path: '/api/public/remind',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/count': typeof CountRoute
   '/find': typeof FindRoute
-  '/remind': typeof RemindRoute
   '/reminders': typeof RemindersRoute
   '/voice/$clip': typeof VoiceClipRoute
+  '/api/public/remind': typeof ApiPublicRemindRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/count': typeof CountRoute
   '/find': typeof FindRoute
-  '/remind': typeof RemindRoute
   '/reminders': typeof RemindersRoute
   '/voice/$clip': typeof VoiceClipRoute
+  '/api/public/remind': typeof ApiPublicRemindRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/count': typeof CountRoute
   '/find': typeof FindRoute
-  '/remind': typeof RemindRoute
   '/reminders': typeof RemindersRoute
   '/voice/$clip': typeof VoiceClipRoute
+  '/api/public/remind': typeof ApiPublicRemindRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
-    '/' | '/count' | '/find' | '/remind' | '/reminders' | '/voice/$clip'
+    | '/'
+    | '/count'
+    | '/find'
+    | '/reminders'
+    | '/voice/$clip'
+    | '/api/public/remind'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/count' | '/find' | '/remind' | '/reminders' | '/voice/$clip'
+  to:
+    | '/'
+    | '/count'
+    | '/find'
+    | '/reminders'
+    | '/voice/$clip'
+    | '/api/public/remind'
   id:
     | '__root__'
     | '/'
     | '/count'
     | '/find'
-    | '/remind'
     | '/reminders'
     | '/voice/$clip'
+    | '/api/public/remind'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   CountRoute: typeof CountRoute
   FindRoute: typeof FindRoute
-  RemindRoute: typeof RemindRoute
   RemindersRoute: typeof RemindersRoute
   VoiceClipRoute: typeof VoiceClipRoute
+  ApiPublicRemindRoute: typeof ApiPublicRemindRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -120,13 +131,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof FindRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/remind': {
-      id: '/remind'
-      path: '/remind'
-      fullPath: '/remind'
-      preLoaderRoute: typeof RemindRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/reminders': {
       id: '/reminders'
       path: '/reminders'
@@ -141,6 +145,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof VoiceClipRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/remind': {
+      id: '/api/public/remind'
+      path: '/api/public/remind'
+      fullPath: '/api/public/remind'
+      preLoaderRoute: typeof ApiPublicRemindRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -148,9 +159,9 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   CountRoute: CountRoute,
   FindRoute: FindRoute,
-  RemindRoute: RemindRoute,
   RemindersRoute: RemindersRoute,
   VoiceClipRoute: VoiceClipRoute,
+  ApiPublicRemindRoute: ApiPublicRemindRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
