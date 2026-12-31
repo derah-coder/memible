@@ -5,7 +5,7 @@ const TIME = 500;
 const FADE = 260;
 
 /** From left to right in the bar at the bottom. */
-const TABS = ["home", "mine", "you"];
+const TABS = ["home", "you"];
 /** How far in the other screens are. */
 const DEPTH: Record<string, number> = {
   first: 1,
@@ -15,6 +15,7 @@ const DEPTH: Record<string, number> = {
   numbers: 1,
   impact: 1,
   remind: 1,
+  mine: 1,
   add: 2,
   bundle: 3,
   find: 3,

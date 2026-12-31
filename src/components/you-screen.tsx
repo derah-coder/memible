@@ -44,6 +44,8 @@ export function YouScreen(props: {
   way: Way;
   onSettings: (settings: Settings) => void;
   onStartOver: () => void;
+  /** To all of their verses. */
+  onMine: () => void;
   /** The row about the daily reminder, once that is set up. */
   reminder: ReactNode;
   /** The row about the backup, once that is set up. */
@@ -55,11 +57,7 @@ export function YouScreen(props: {
   const { progress, today, way, onSettings } = props;
   const heart = progress.verses.filter(isByHeart);
   const count = countVerses(progress);
-  const figures: [count: number, label: string][] = [
-    [count, "verses"],
-    [countVerses({ ...progress, verses: heart }), "by heart"],
-    [wordsSaid(progress, today).words, "words today"],
-  ];
+  const { words } = wordsSaid(progress, today);
   const { size = "full" } = progress.settings ?? {};
   // A browser that can't listen isn't offered it.
   const ways = canListen() ? WAYS : WAYS.filter(([one]) => one !== "say");
@@ -67,14 +65,23 @@ export function YouScreen(props: {
     <div className="you-screen">
       <TabTop title="You" />
       <RisingSun />
-      <dl className="you-card">
-        {figures.map(([number, label]) => (
-          <div key={label}>
-            <dt>{number === 1 ? label.replace(/s\b/, "") : label}</dt>
-            <dd>{number}</dd>
-          </div>
-        ))}
-      </dl>
+      <div className="you-card">
+        <button type="button" onClick={props.onMine}>
+          <strong>{count}</strong>
+          <span>
+            {count === 1 ? "verse" : "verses"}
+            <ChevronRight size={16} strokeWidth={3} aria-hidden="true" />
+          </span>
+        </button>
+        <p>
+          <strong>{countVerses({ ...progress, verses: heart })}</strong>
+          <span>by heart</span>
+        </p>
+        <p>
+          <strong>{words}</strong>
+          <span>{words === 1 ? "word today" : "words today"}</span>
+        </p>
+      </div>
 
       {props.impact && <RowGroup label="Only you see this">{props.impact}</RowGroup>}
       <RowGroup label="Practice">

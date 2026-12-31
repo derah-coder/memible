@@ -2,7 +2,7 @@
   flex: 1;
   min-height: 0;
   margin: 4px calc(-1 * var(--side)) 0;
-  padding: 8px var(--side) 24px;
+  padding: 8px var(--side) calc(24px + var(--safe));
   overflow-y: auto;
 }
 .my-lists h2 {

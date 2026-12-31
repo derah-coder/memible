@@ -17,6 +17,8 @@ export type Picked = {
   mixed: boolean;
   /** Learned as one card or not, when they were asked. */
   together?: boolean;
+  /** Several cards, when some of them are a few verses in a row. */
+  cards?: BibleVerse[][];
 };
 
 type Props = {
@@ -63,10 +65,14 @@ export function AddScreen(props: Props) {
     setPicks(all ? others : [...others, ...verses]);
   };
   const chosen = inOrder(picks);
-  const canChoose = !onlyVerses && canBeOne(chosen);
+  /** A few in a row that the AI found together are one card, next to the others. */
+  const cards = finding.picked.map(({ verses }) => verses);
+  const hasPassage = !onlyVerses && cards.length > 1 && cards.some(({ length }) => length > 1);
+  const canChoose = !onlyVerses && !hasPassage && canBeOne(chosen);
   const isOne = canChoose && (together ?? isBestAsOne(progress, chosen));
 
   // One gold button at a time: while Find verses shows, the picks wait for the answer.
+  const canAddAll = step === "found" && picks.length === 0 && finding.shown.length > 1;
   const hasBar =
     picks.length > 0 && !open && (isFinding || (isOpen && (isFolded || typed.trim() === "")));
   /** What an idea is called is a good name for its verses. What someone wrote is never kept. */
@@ -78,7 +84,13 @@ export function AddScreen(props: Props) {
       ...picked,
       ...(isIdea ? { name: idea } : {}),
       ...(canChoose ? { together: isOne } : {}),
+      ...(hasPassage ? { cards } : {}),
     };
+  };
+  /** Everything that shows, in one tap. */
+  const allShown = (): Picked => {
+    const shown = finding.shown.map(({ verses }) => verses);
+    return { verses: shown.flat(), name: idea ?? "Your verses", mixed: true, cards: shown };
   };
 
   return (
@@ -107,7 +119,15 @@ export function AddScreen(props: Props) {
       />
 
       {isFinding && (
-        <FoundVerses finding={finding} picks={picks.map(({ id }) => id)} onToggle={toggle} />
+        <FoundVerses
+          finding={finding}
+          picks={picks.map(({ id }) => id)}
+          onToggle={(verses) => {
+            const ids = verses.map(({ id }) => id);
+            const rest = picks.filter(({ id }) => !ids.includes(id));
+            setPicks(ids.every(has) ? rest : [...rest, ...verses]);
+          }}
+        />
       )}
       {!isFinding && (
         // While it looks, this slides away under the blue.
@@ -210,16 +230,32 @@ export function AddScreen(props: Props) {
         </section>
       )}
 
-      {hasBar && (
+      {(canAddAll || hasBar) && (
         <ActionBar>
-          <p className="bar-line" aria-live="polite">
-            <span>{summaryOf(chosen)}</span>
-            {chosen.length > 1 && !onlyVerses && <span>{timeFor(isOne ? 1 : chosen.length)}</span>}
-          </p>
-          {canChoose && <TogetherPicker value={isOne} onChange={setTogether} />}
-          <button type="button" className="gold-button" onClick={() => onPick(pickedNow())}>
-            {verb} {chosen.length === 1 ? "this verse" : `${chosen.length} verses`}
-          </button>
+          {canAddAll ? (
+            <>
+              <p className="bar-line">
+                <span>Learn one at a time</span>
+                <span>{timeFor(finding.shown.length)}</span>
+              </p>
+              <button type="button" className="gold-button" onClick={() => onPick(allShown())}>
+                {verb} all {finding.shown.length}
+              </button>
+            </>
+          ) : (
+            <>
+              <p className="bar-line" aria-live="polite">
+                <span>{summaryOf(chosen)}</span>
+                {chosen.length > 1 && !onlyVerses && (
+                  <span>{timeFor(isOne ? 1 : hasPassage ? cards.length : chosen.length)}</span>
+                )}
+              </p>
+              {canChoose && <TogetherPicker value={isOne} onChange={setTogether} />}
+              <button type="button" className="gold-button" onClick={() => onPick(pickedNow())}>
+                {verb} {chosen.length === 1 ? "this verse" : `${chosen.length} verses`}
+              </button>
+            </>
+          )}
         </ActionBar>
       )}
     </div>

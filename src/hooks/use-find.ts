@@ -44,7 +44,7 @@ const START: State = {
   isNothing: false,
 };
 
-const idsOf = (list: Suggestion[]) => list.map(({ verse }) => verse.id);
+const idsOf = (list: Suggestion[]) => list.flatMap(({ verses }) => verses.map(({ id }) => id));
 
 /** Finding verses for what someone writes. `have`: the ones they are learning. */
 export function useFind(have: string[], picks: BibleVerse[]) {
@@ -69,13 +69,20 @@ export function useFind(have: string[], picks: BibleVerse[]) {
 
   const { list, at, step, text } = state;
   const window = list.slice(at, at + AT_ONCE);
-  const kept = state.kept.filter(({ verse }) => !idsOf(window).includes(verse.id));
+  const kept = state.kept.filter(
+    ({ verses }) => !verses.some(({ id }) => idsOf(window).includes(id)),
+  );
   /** What they picked, with the reasons that came with it. */
-  const picked = (): Suggestion[] =>
-    picks.map((verse) => {
-      const known = [...list, ...state.kept].find((one) => one.verse.id === verse.id);
-      return known ?? { verse, why: "" };
-    });
+  const picked: Suggestion[] = [];
+  for (const verse of picks) {
+    if (idsOf(picked).includes(verse.id)) continue;
+    const known = [...list, ...state.kept].find(
+      ({ verses }) =>
+        verses.some(({ id }) => id === verse.id) &&
+        verses.every(({ id }) => picks.some((one) => one.id === id)),
+    );
+    picked.push(known ?? { verses: [verse], why: "" });
+  }
 
   const ask = (words: string) => {
     const wanted = words.trim();
@@ -83,15 +90,15 @@ export function useFind(have: string[], picks: BibleVerse[]) {
     stop();
     // Looked at here first, so it never leaves the phone.
     if (soundsInDanger(wanted)) {
-      setState({ ...START, step: "help", text: wanted });
+      setState({ ...START, step: "help", text: wanted, kept: picked });
       return;
     }
-    const next = { ...START, text: wanted, kept: picked() };
+    const next = { ...START, text: wanted, kept: picked };
     setState({ ...next, step: "looking" });
     void run(
       (signal) => lookFor(wanted, have, [], signal),
       (found) => {
-        if (found === "needsPerson") setState({ ...START, step: "help", text: wanted });
+        if (found === "needsPerson") setState({ ...next, step: "help" });
         else if (found.list.length === 0) setState({ ...next, isNothing: true });
         else setState({ ...next, ...found, step: "found" });
       },
@@ -99,7 +106,7 @@ export function useFind(have: string[], picks: BibleVerse[]) {
   };
 
   const others = () => {
-    const now = { ...state, kept: picked() };
+    const now = { ...state, kept: picked };
     const next = at + AT_ONCE;
     const left = list.length - next;
     // The AI is asked again before the last few run out, so there are always four.
@@ -125,12 +132,14 @@ export function useFind(have: string[], picks: BibleVerse[]) {
 
   /** From the page with someone to call. These are the app's own, so nothing is sent. */
   const showAnyway = () => {
-    const next = { ...START, text, step: "looking" as const };
+    const next = { ...START, text, kept: picked, step: "looking" as const };
     setState(next);
     void run(
       () => readyFor("I feel alone", have),
       (ready) =>
-        setState(ready.length > 0 ? { ...next, list: ready, step: "found" } : { ...START, text }),
+        setState(
+          ready.length > 0 ? { ...next, list: ready, step: "found" } : { ...next, step: "open" },
+        ),
     );
   };
 
@@ -140,6 +149,8 @@ export function useFind(have: string[], picks: BibleVerse[]) {
     byAI: state.byAI,
     isNothing: state.isNothing,
     shown: [...kept, ...window],
+    /** What they picked, where a few verses in a row that were found together stay together. */
+    picked,
     /** Every verse that was found for it. */
     found: idsOf(list),
     hasOthers: state.byAI || list.length > AT_ONCE,

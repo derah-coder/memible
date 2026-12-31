@@ -130,7 +130,7 @@ export function addVerses(
   );
   const cards = [...progress.verses, ...whole];
   const have = new Set(cards.flatMap((verse) => versesIn(verse.id)));
-  const fresh = found.filter((verse) => !have.has(verse.id));
+  const fresh = found.filter(({ id }) => !versesIn(id).every((one) => have.has(one)));
   const waiting: string[] = [];
   const added = fresh.map((verse, i): Verse => {
     const before = progress.removed.find(
@@ -155,7 +155,7 @@ export function addVerses(
     verseIds: bundled,
   };
   return {
-    count: fresh.length + whole.reduce((sum, verse) => sum + versesIn(verse.id).length, 0),
+    count: [...fresh, ...whole].reduce((sum, verse) => sum + versesIn(verse.id).length, 0),
     firstId: whole[0]?.id ?? fresh[0]?.id,
     progress: {
       ...progress,
@@ -199,8 +199,30 @@ export function isBestAsOne(progress: Progress, verses: Pick<Verse, "id" | "text
   const isLearned = progress.verses.some(
     ({ id, said }) => said >= LEARNED && verses.some((verse) => verse.id === id),
   );
-  const isFew = verses.length <= FEW_VERSES && wordsIn(verses) <= FEW_WORDS;
-  return canBeOne(verses) && isFew && !isLearned;
+  return isShortPassage(verses) && !isLearned;
+}
+
+/** Verses in a row that are easy to learn as one card. */
+export function isShortPassage(verses: Pick<Verse, "id" | "text">[]): boolean {
+  return canBeOne(verses) && verses.length <= FEW_VERSES && wordsIn(verses) <= FEW_WORDS;
+}
+
+/**
+ * Several cards at once, where each can be one verse or a few in a row. They open one after the
+ * other. Of a few in a row that they partly have, the rest are added one at a time.
+ */
+export function addCards(
+  progress: Progress,
+  groups: BibleVerse[][],
+  today: Date,
+  name: string,
+): Added {
+  const have = new Set(progress.verses.flatMap(({ id }) => versesIn(id)));
+  const cards = groups.flatMap((group) => {
+    const isWhole = canBeOne(group) && !group.some(({ id }) => have.has(id));
+    return isWhole ? [cardOf(group)] : group;
+  });
+  return addVerses(progress, cards, today, { name, mixed: true, together: false });
 }
 
 /** One card for verses that follow each other. */
@@ -493,8 +515,7 @@ export function bundleOf(progress: Progress, id: string): Bundle | undefined {
 
 /** How a bundle verse is named: "verse 4" in a passage, "John 14:27" in a mix. */
 export function nameIn(bundle: Pick<Bundle, "mixed">, id: string): string {
-  const { book, chapter, verse } = placeOf(id);
-  return bundle.mixed ? referenceFor(book, chapter, [verse]) : `verse ${verse}`;
+  return bundle.mixed ? referenceOf(versesIn(id)) : `verse ${placeOf(id).verse}`;
 }
 
 /** What opens once this verse is learned, if anything does. */

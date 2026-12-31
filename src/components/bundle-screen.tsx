@@ -117,6 +117,9 @@ export function BundlePreview(props: {
   );
 }
 
+/** How many verses, when a card can be a few in a row. */
+const countIn = (cards: Pick<Verse, "id">[]) => cards.flatMap(({ id }) => versesIn(id)).length;
+
 const countOf = (count: number) => (count === 1 ? "1 verse" : `${count} verses`);
 
 /** Which ones are left out, because they are learning them already. */
@@ -160,8 +163,8 @@ export function BundleProgress(props: {
         title={bundle.name}
         sub={
           learned.length > 0
-            ? `${learned.length} of ${verses.length} verses learned`
-            : `${verses.length} verses, ${timeFor(verses.length)}`
+            ? `${countIn(learned)} of ${countIn(verses)} verses learned`
+            : `${countIn(verses)} verses, ${timeFor(verses.length)}`
         }
         closeLabel="Back"
         onClose={props.onClose}
@@ -194,7 +197,12 @@ export function BundleProgress(props: {
             button={
               ready && (
                 <button type="button" className="gold-button" onClick={() => props.onSay(now)}>
-                  Say {bundle.mixed ? "this verse" : nameIn(bundle, now.id)}
+                  Say{" "}
+                  {!bundle.mixed
+                    ? nameIn(bundle, now.id)
+                    : versesIn(now.id).length > 1
+                      ? "these verses"
+                      : "this verse"}
                 </button>
               )
             }

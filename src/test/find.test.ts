@@ -37,6 +37,23 @@ describe("Reading what the AI wrote", () => {
     const wrong = [one("XYZ", 1, 1), one("PSA", 151, 1), one("PSA", 0, 1), one("PSA", 1.5, 1)];
     expect(idsOf(written([...wrong, null, "PSA 23:1", one("PSA", 1, -2)]))).toEqual([]);
   });
+  it("takes a few verses in a row, and no verse twice", () => {
+    const read = readAnswer(
+      written([
+        one("PHP", 4, 6, { to: 7 }),
+        one("PHP", 4, 7),
+        one("PSA", 23, 1, { to: 1 }),
+        one("PSA", 34, 4, { to: 3 }),
+        one("PSA", 119, 1, { to: 176 }),
+      ]),
+    );
+    expect(read && "finds" in read && read.finds.map(({ id, to }) => [id, to])).toEqual([
+      ["PHP.4.6", 7],
+      ["PSA.23.1", undefined],
+      ["PSA.34.4", undefined],
+      ["PSA.119.1", undefined],
+    ]);
+  });
   it("knows when it isn't an answer", () => {
     for (const content of [undefined, null, "", "Sorry, I can't help", "{", "[]", '{"a":1}'])
       expect(readAnswer(content)).toBeUndefined();
@@ -73,9 +90,26 @@ describe("Checking a place against the Bible", () => {
     const word = real.text.split(" ").sort((a, b) => b.length - a.length)[0]!;
     const find = { id: real.id, why: "For now", words: [word] };
     expect(await checkFinds([find, { ...find, id: "PSA.150.99" }])).toEqual([
-      { verse: real, why: "For now" },
+      { verses: [real], why: "For now" },
     ]);
     expect(await checkFinds([{ ...find, words: ["zebra"] }])).toEqual([]);
+  });
+});
+
+describe("A few verses in a row", () => {
+  it("are one suggestion, unless they are too long to learn as one", async () => {
+    const psalm = (words: number) =>
+      vi
+        .spyOn(bible, "findVerses")
+        .mockImplementation(async (ids) =>
+          ids.map((id) => ({ ...demo[0]!, id, text: "shepherd ".repeat(words).trim() })),
+        );
+    const find = { id: "PSA.23.1", to: 3, why: "", words: ["shepherd"] };
+    psalm(10);
+    const [found] = await checkFinds([find]);
+    expect(found?.verses.map(({ id }) => id)).toEqual(["PSA.23.1", "PSA.23.2", "PSA.23.3"]);
+    psalm(60);
+    expect(await checkFinds([find])).toEqual([]);
   });
 });
 
@@ -101,8 +135,12 @@ describe("Looking for verses", () => {
       })),
     });
     const looked = await lookFor("work", ["PSA.23.1"], ["PSA.23.2"], never);
-    expect(looked).toMatchObject({ byAI: true, list: [{ verse: { id: "PSA.23.3" } }] });
+    expect(looked).toMatchObject({ byAI: true, list: [{ verses: [{ id: "PSA.23.3" }] }] });
     expect(looked !== "needsPerson" && looked.list).toHaveLength(1);
+  });
+  it("leaves out a few in a row when they have one of them", async () => {
+    answers({ finds: [{ id: "PSA.23.1", to: 3, why: "", words: ["shepherd"] }] });
+    expect(await lookFor("asdf", ["PSA.23.2"], [], never)).toEqual({ list: [], byAI: false });
   });
   it("uses the app's own lists when the AI can't answer", async () => {
     for (const problem of ["off", "credits", "busy", "failed"]) {

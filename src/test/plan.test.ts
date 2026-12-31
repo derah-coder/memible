@@ -2,10 +2,12 @@ import { describe, expect, it } from "vitest";
 import type { BibleVerse } from "../lib/bible";
 import { dayKey, parseDay, shiftDays } from "../lib/days";
 import {
+  addCards,
   addVerses,
   bundleLine,
   finishVerse,
   levelFor,
+  nameIn,
   newProgress,
   removeVerse,
   startDay,
@@ -219,5 +221,35 @@ describe("Coming and going", () => {
     expect(known.verses.find(({ id }) => id === "PSA.46.10")?.due).toBe(due);
     const missed = finishVerse(before, "PSA.46.10", true, first).progress;
     expect(missed.verses.find(({ id }) => id === "PSA.46.10")?.due).toBe(dayKey(on(7)));
+  });
+});
+
+describe("Adding a few cards at once", () => {
+  const groups = [[single("JHN.3.16")], psalm(1, 2), [single("ROM.5.8")]];
+
+  it("keeps verses in a row on one card, and opens one card after the other", () => {
+    const added = addCards(newProgress(), groups, first, "Your verses");
+    expect(added.count).toBe(4);
+    const { verses, queue, bundles } = added.progress;
+    expect(verses.map(({ id }) => id)).toEqual(["JHN.3.16", "PSA.100.1-2", "ROM.5.8"]);
+    expect(verses[1]).toMatchObject({ reference: "Psalm 100:1–2", ends: [7, 14], due: "" });
+    expect(queue).toEqual(["PSA.100.1-2", "ROM.5.8"]);
+    expect(nameIn(bundles[0]!, "PSA.100.1-2")).toBe("Psalm 100:1–2");
+    expect(bundleLine(added.progress, verses[0]!, first)).toBe(
+      "Day 1 of 3, then Psalm 100:1–2 opens",
+    );
+    let { progress } = added;
+    for (const day of [0, 1, 4]) progress = sayAll(progress, day);
+    expect(cards(progress, 5)).toEqual(["PSA.100.1-2"]);
+  });
+  it("adds only the rest when one of a few in a row is there already", () => {
+    const had = addVerses(newProgress(), psalm(1), first).progress;
+    const added = addCards(had, [psalm(1, 2), [single("ROM.5.8")]], first, "Your verses");
+    expect(added.count).toBe(2);
+    expect(added.progress.verses.map(({ id }) => id)).toEqual([
+      "PSA.100.1",
+      "PSA.100.2",
+      "ROM.5.8",
+    ]);
   });
 });

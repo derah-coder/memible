@@ -6,7 +6,7 @@ import { Sunrise } from "./memible-art";
 import { useLeaving } from "./stage";
 import { glide } from "@/lib/leaving";
 
-/** The title of one of the three main screens, and an optional button on the right. */
+/** The title of one of the two main screens, and an optional button on the right. */
 export function TabTop({ title, action }: { title: string; action?: ReactNode }) {
   return (
     <header className="topbar">
@@ -20,6 +20,8 @@ export function TabTop({ title, action }: { title: string; action?: ReactNode })
 export function ScreenTop(props: {
   title: string;
   sub?: ReactNode;
+  /** An optional button on the right. */
+  action?: ReactNode;
   closeLabel: string;
   onClose: () => void;
   /** An arrow instead of a cross, for one step of the way in. */
@@ -36,6 +38,7 @@ export function ScreenTop(props: {
       </button>
       <div className="screen-title">
         <h1>{props.title}</h1>
+        {props.action}
       </div>
       {props.sub && <p className="screen-sub">{props.sub}</p>}
     </header>

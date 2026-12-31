@@ -29,6 +29,7 @@ import { isTapped, levelOf, seedOf } from "@/lib/exercises";
 import { pieceOf, type Go } from "@/lib/goes";
 import { canListen } from "@/lib/listener";
 import {
+  addCards,
   addVerses,
   bundleOf,
   goFor,
@@ -375,13 +376,15 @@ function Index() {
 
   /* Adding and removing */
 
-  const add = ({ verses, name, mixed, together }: Picked, isOld = false) => {
-    const added = addVerses(progress, verses, today, {
-      name,
-      mixed,
-      old: isOld,
-      ...(together === undefined ? {} : { together }),
-    });
+  const add = ({ verses, name, mixed, together, cards }: Picked, isOld = false) => {
+    const added = cards
+      ? addCards(progress, cards, today, name)
+      : addVerses(progress, verses, today, {
+          name,
+          mixed,
+          old: isOld,
+          ...(together === undefined ? {} : { together }),
+        });
     if (added.count === 0) {
       setNotice({
         text: verses.length === 1 ? "You already have this verse" : "You already have these",
@@ -442,6 +445,7 @@ function Index() {
           onStart={(verse) => begin(startSitting("today", verse.id, progress, today))}
           onMore={more && (() => begin(more))}
           onLeave={(verse) => keep(leaveForTomorrow(progress, verse.id))}
+          onMine={() => open({ view: "mine" })}
           reminder={reminder.isOn ? clockLabel(reminder.time) : undefined}
           onRemind={
             reminder.isReady && reminder.way === "can" && !reminder.isOn && !reminder.isRefused
@@ -467,6 +471,7 @@ function Index() {
         onPick={(verse) => choose(verse.id)}
         onStart={() => begin(startSitting("today", front.id, progress, today, picked))}
         onBundle={(verse) => open({ view: "bundle", card: verse.id })}
+        onMine={() => open({ view: "mine" })}
       />
     );
   };
@@ -618,6 +623,7 @@ function Index() {
             today={today}
             onSay={(verse) => begin(startOne(progress, verse.id, today))}
             onRemove={remove}
+            onClose={back}
           />
         );
 
@@ -632,6 +638,7 @@ function Index() {
               keep({ ...progress, settings: { ...progress.settings, ...settings } });
             }}
             onStartOver={startOver}
+            onMine={() => open({ view: "mine" })}
             isBackedUp={backup.email !== undefined}
             reminder={
               <ReminderRow
@@ -723,8 +730,7 @@ function Index() {
   };
 
   // Someone with no verses yet has the welcome screen instead of the bar.
-  const tab =
-    shown === "mine" || shown === "you" || (!isNew && shown === "home") ? shown : undefined;
+  const tab = shown === "you" || (!isNew && shown === "home") ? shown : undefined;
   return (
     <main className={`phone ${tab ? "has-bar" : ""}`}>
       <Stage view={shown}>{screen()}</Stage>

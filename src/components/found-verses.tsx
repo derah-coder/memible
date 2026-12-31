@@ -1,7 +1,8 @@
 import type { CSSProperties } from "react";
 import { Tick } from "./ui-kit";
 import type { Finding } from "@/hooks/use-find";
-import type { BibleVerse } from "@/lib/bible";
+import { tidyQuotes, type BibleVerse } from "@/lib/bible";
+import { referenceOf } from "@/lib/plan";
 
 /** How long the words are of four verses that aren't there yet. */
 const WAITING = [
@@ -16,13 +17,12 @@ const later = (i: number) => ({ "--later": `${i * 90}ms` }) as CSSProperties;
 export function FoundVerses(props: {
   finding: Finding;
   picks: string[];
-  onToggle: (verse: BibleVerse) => void;
+  onToggle: (verses: BibleVerse[]) => void;
 }) {
   const { finding, picks, onToggle } = props;
   const isWaiting = finding.step === "others";
-  const shown = isWaiting
-    ? finding.shown.filter(({ verse }) => picks.includes(verse.id))
-    : finding.shown;
+  const isPicked = (verses: BibleVerse[]) => verses.every(({ id }) => picks.includes(id));
+  const shown = isWaiting ? finding.shown.filter(({ verses }) => isPicked(verses)) : finding.shown;
   return (
     <>
       <div className="verse-list-top found-top">
@@ -40,23 +40,32 @@ export function FoundVerses(props: {
         )}
       </div>
       <section className="verse-list found-list" aria-label="Verses that fit">
-        {shown.map(({ verse, why }, i) => {
-          const isOn = picks.includes(verse.id);
+        {shown.map(({ verses, why }, i) => {
+          const isOn = isPicked(verses);
+          const ids = verses.map(({ id }) => id);
           return (
             <button
-              key={verse.id}
+              key={ids.join()}
               type="button"
               className="found-row"
               style={later(i)}
               aria-pressed={isOn}
-              onClick={() => onToggle(verse)}
+              onClick={({ currentTarget: row }) => {
+                onToggle(verses);
+                // The bar with the button grows, and can cover it on a small phone.
+                requestAnimationFrame(() =>
+                  row.scrollIntoView({ block: "nearest", behavior: "smooth" }),
+                );
+              }}
             >
               <span className="found-place">
-                {verse.reference}
+                {referenceOf(ids)}
                 <Tick on={isOn} />
               </span>
               {why && <span className="found-why">{why}</span>}
-              <span className="found-text">{verse.text}</span>
+              <span className="found-text">
+                {tidyQuotes(verses.map(({ text }) => text).join(" "))}
+              </span>
             </button>
           );
         })}
