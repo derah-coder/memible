@@ -194,7 +194,7 @@ function Sun({ state, onTap }: { state: Practice; onTap: () => void }) {
   if (phase === "done" || phase === "blocked") text = "";
   else if (phase === "checking") text = reading ? "Done" : "Show it";
   else if (phase === "slip") text = "Almost";
-  else if (phase === "listening") text = "Pause";
+  else if (phase === "listening") text = state.hears ? "Pause" : "Get ready";
   else if (phase === "hearing") text = "Stop";
   else if (started) text = "Keep going";
   else if (yourTurn) text = "Your turn";
@@ -222,9 +222,10 @@ function Sun({ state, onTap }: { state: Practice; onTap: () => void }) {
   );
 }
 
-function SunMark({ state: { phase, level } }: { state: Practice }) {
+function SunMark({ state: { phase, level, hears } }: { state: Practice }) {
   switch (phase) {
     case "listening":
+      if (!hears) return <Mic strokeWidth={2.4} />;
       return (
         <span className="bars" aria-hidden="true">
           {[16, 28, 36, 24, 14].map((height, i) => (

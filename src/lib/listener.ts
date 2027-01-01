@@ -12,6 +12,8 @@ interface Recognition {
   maxAlternatives: number;
   onresult: ((event: { results: Results }) => void) | null;
   onerror: ((event: { error: string }) => void) | null;
+  onstart: (() => void) | null;
+  onaudiostart: (() => void) | null;
   onsoundstart: (() => void) | null;
   onend: (() => void) | null;
   start(): void;
@@ -34,6 +36,8 @@ export function canListen(): boolean {
 }
 
 type Events = {
+  /** The microphone is really on. Anything said before this is lost. */
+  on: () => void;
   /** Everything heard so far. */
   heard: (heard: Heard) => void;
   /** Sound but no words, or nothing for a while. */
@@ -79,6 +83,10 @@ const PATIENCE = 2;
 /** Restarts with no words in between before giving up. */
 const MOST_RESTARTS = 20;
 const FINAL_WORDS = 1300;
+/** Browsers that never say when the sound comes in get this long after they started. */
+const WARM_UP = 800;
+/** Every browser that can listen knows this one. */
+const PLAIN_ENGLISH = "en-US";
 
 export class Listener {
   private recognition: Recognition | undefined;
@@ -86,6 +94,9 @@ export class Listener {
   private now: Heard = [];
   private wanted = false;
   private restarts = 0;
+  private isOn = false;
+  /** This phone can't listen to its own kind of English, such as en-NG. */
+  private isPlain = false;
   private lastWord = 0;
   private lastSound = 0;
   private watch: ReturnType<typeof setInterval> | undefined;
@@ -104,6 +115,7 @@ export class Listener {
     this.close(); // Never two at once.
     this.wanted = true;
     this.restarts = 0;
+    this.isOn = false;
     this.lastWord = Date.now();
     this.lastSound = 0;
     clearInterval(this.watch);
@@ -165,12 +177,20 @@ export class Listener {
     this.recognition = undefined;
     this.stopping = undefined;
     if (!old) return;
-    old.onresult = old.onerror = old.onsoundstart = old.onend = null;
+    old.onresult = old.onerror = old.onend = null;
+    old.onstart = old.onaudiostart = old.onsoundstart = null;
     try {
       old.abort();
     } catch {
       /* It had already stopped. */
     }
+  }
+
+  private turnedOn(): void {
+    if (this.isOn || !this.wanted) return;
+    this.isOn = true;
+    this.lastWord = Date.now(); // The question about the microphone may have been up for a while.
+    this.events.on();
   }
 
   private open(): void {
@@ -181,11 +201,19 @@ export class Listener {
     }
     const mine = new Recognizer();
     this.recognition = mine;
-    mine.lang = /^en/.test(navigator.language) ? navigator.language : "en-US";
+    const isEnglish = /^en/.test(navigator.language) && !this.isPlain;
+    mine.lang = isEnglish ? navigator.language : PLAIN_ENGLISH;
     mine.continuous = true;
     mine.interimResults = true;
     mine.maxAlternatives = GUESSES;
+    mine.onstart = () => {
+      setTimeout(() => {
+        if (this.recognition === mine) this.turnedOn();
+      }, WARM_UP);
+    };
+    mine.onaudiostart = () => this.turnedOn();
     mine.onresult = (event) => {
+      this.turnedOn();
       const now = joinResults(event.results);
       if (JSON.stringify(now) === JSON.stringify(this.now)) return;
       if (startsOver(this.now, now)) this.keepPast();
@@ -199,8 +227,16 @@ export class Listener {
     };
     mine.onerror = ({ error }) => {
       if (error === "not-allowed" || error === "audio-capture") this.fail("microphone");
-      else if (error === "service-not-allowed" || error === "network") this.fail("listening");
-      else if (error === "language-not-supported") this.fail("listening");
+      else if (error === "network") this.fail("listening");
+      else if (error === "service-not-allowed" || error === "language-not-supported") {
+        // Safari says the first of these for a kind of English it doesn't have.
+        if (mine.lang === PLAIN_ENGLISH || !this.wanted) this.fail("listening");
+        else {
+          this.isPlain = true;
+          this.close();
+          this.open();
+        }
+      }
     };
     // Phones often stop by themselves after a pause, so carry on until the verse is finished.
     mine.onend = () => {
@@ -224,6 +260,7 @@ export class Listener {
   }
 
   private checkTrouble(): void {
+    if (!this.isOn) return;
     const now = Date.now();
     const waited = (now - this.lastWord) / (this.heard.length > 0 ? 1 : PATIENCE);
     if (this.lastSound > this.lastWord && waited > LOUD_AFTER) this.events.trouble("loud");

@@ -18,6 +18,7 @@
 - [x] You: settings for practice, sounds, the voice and your verses
 - [x] Smooth movement between screens
 - [x] Listening that compares how words sound, not how the phone wrote them
+- [x] "Get ready" until the microphone is really on, so the first words aren't lost
 - [x] Notice when someone is saying other words, and let them try again
 - [x] First visit, old verses, and an easy first day back
 - [x] Works without internet
@@ -44,5 +45,5 @@
 ## Reminders database
 
 - [x] Run the migration in docs/reminders.md exactly as written
-- [ ] Make the timer in docs/reminders.md with managed HTTP scheduling
+- [x] Make the timer in docs/reminders.md with managed HTTP scheduling
 - [ ] Check on a real iPhone and a real Android phone that one arrives

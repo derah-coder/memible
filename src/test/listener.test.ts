@@ -26,6 +26,69 @@ describe("What the phone sends", () => {
   });
 });
 
+const nothing = { on() {}, heard() {}, trouble() {}, blocked() {} };
+
+describe("Turning the microphone on", () => {
+  class Microphone {
+    static all: Microphone[] = [];
+    onstart: (() => void) | undefined;
+    onaudiostart: (() => void) | undefined;
+    onerror: ((event: { error: string }) => void) | undefined;
+    lang = "";
+    constructor() {
+      Microphone.all.push(this);
+    }
+    start() {}
+    abort() {}
+  }
+  const last = () => Microphone.all.at(-1)!;
+  beforeEach(() => {
+    vi.useFakeTimers();
+    Microphone.all = [];
+    vi.stubGlobal("SpeechRecognition", Microphone);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it("only says it is on once the sound comes in, or a moment after it started", async () => {
+    const on = vi.fn();
+    const listener = new Listener({ ...nothing, on });
+    listener.start();
+    await vi.advanceTimersByTimeAsync(5000); // The phone is still asking.
+    expect(on).not.toHaveBeenCalled();
+    last().onaudiostart?.();
+    expect(on).toHaveBeenCalledTimes(1);
+
+    listener.start();
+    last().onstart?.();
+    expect(on).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(on).toHaveBeenCalledTimes(2);
+
+    listener.start();
+    last().onstart?.();
+    listener.cancel();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(on).toHaveBeenCalledTimes(2);
+  });
+
+  it("tries plain English when the phone doesn't have theirs, and then gives up", () => {
+    vi.stubGlobal("navigator", { language: "en-NG" });
+    const blocked = vi.fn();
+    const listener = new Listener({ ...nothing, blocked });
+    listener.start();
+    expect(last().lang).toBe("en-NG");
+    last().onerror?.({ error: "service-not-allowed" });
+    expect(Microphone.all.map(({ lang }) => lang)).toEqual(["en-NG", "en-US"]);
+    expect(blocked).not.toHaveBeenCalled();
+    last().onerror?.({ error: "service-not-allowed" });
+    expect(blocked).toHaveBeenCalledWith("listening");
+    expect(Microphone.all).toHaveLength(2);
+  });
+});
+
 describe("Turning the microphone off", () => {
   class Microphone {
     static all: Microphone[] = [];
@@ -59,7 +122,7 @@ describe("Turning the microphone off", () => {
   const on = () => Microphone.all.map(({ isOn }) => isOn);
 
   it("leaves a new one alone when it was stopped twice before", async () => {
-    const listener = new Listener({ heard() {}, trouble() {}, blocked() {} });
+    const listener = new Listener(nothing);
     listener.start();
     void listener.stop();
     await vi.advanceTimersByTimeAsync(300);

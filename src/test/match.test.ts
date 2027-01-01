@@ -80,9 +80,41 @@ describe("Lining up what was heard", () => {
     const verse = "He will not let you be tempted beyond what you can bear.";
     const heard = [["he will not let you be tempted beyond what you"], ["can wear", "can bear"]];
     expect(wrong(heard, verse)).toEqual([]);
-    expect(wrong([["he will not let you be tempted beyond what you can wear"]], verse)).toEqual([
-      "bear.",
-    ]);
+    const other = [["he will not let you be tempted beyond what you"], ["can stop", "can do"]];
+    expect(wrong(other, verse)).toEqual(["bear."]);
+  });
+  it("lets a word through that only sounds half alike, between right ones", () => {
+    // Apple's own speech recognition wrote these down, from readings without a mistake.
+    const heard: [verse: string, was: string, phone: string][] = [
+      ["He will not let you be tempted beyond what you can bear.", "bear", "wear"],
+      ["He who is slow to anger is better than a warrior.", "slow", "low"],
+      ["He heals the brokenhearted and binds up their wounds.", "binds", "vines"],
+      ["Rejoice and be glad, because great is your reward in heaven.", "great", "bread"],
+      ["We do not have a high priest who is unable to sympathize.", "priest", "grease"],
+      ["Blessed are the meek, for they will inherit the earth.", "meek", "week"],
+      ["The LORD is my shepherd; I shall not want.", "LORD", "word"],
+      [psalm.join(" "), "word", "bird"],
+    ];
+    for (const [verse, was, phone] of heard) {
+      expect(wrong(verse.replace(was, phone), verse), `${was} as ${phone}`).toEqual([]);
+    }
+  });
+  it("doesn't take a word for another one that means the same", () => {
+    const slips: [verse: string, was: string, said: string][] = [
+      ["The light shines in the darkness.", "shines", "burns"],
+      ["He restores my soul; He guides me.", "restores", "renews"],
+      ["In the beginning God created the heavens and the earth.", "created", "made"],
+      ["Love is patient, love is kind.", "patient", "kind"],
+    ];
+    for (const [verse, was, said] of slips) {
+      expect(wrong(verse.replace(was, said), verse), `${was} as ${said}`).not.toEqual([]);
+    }
+  });
+  it("lets one small word go that the phone swallowed, and no more", () => {
+    const verse = "If we confess our sins, He is faithful and just to forgive us our sins";
+    expect(wrong(verse.replace("and ", ""), verse)).toEqual([]);
+    expect(wrong(verse.replace("and ", "").replace("If ", ""), verse)).toHaveLength(1);
+    expect(wrong(verse.replace("just ", ""), verse)).toEqual(["just"]);
   });
   it("still notices what people really get wrong", () => {
     const son =
@@ -94,10 +126,9 @@ describe("Lining up what was heard", () => {
       [psalm.join(" "), "my", "the"],
       ["The LORD is my shepherd; I shall not want.", "shall", "will"],
       ["The LORD is my shepherd; I shall not want.", "my", "our"],
-      ["The LORD is my shepherd; I shall not want.", "LORD", "word"],
+      ["The LORD is my shepherd; I shall not want.", "LORD", "King"],
       ["Cast all your anxiety on Him, because He cares for you.", "on", "upon"],
       ["Trust in the LORD with all your heart,", "all ", ""],
-      [son, "For ", ""],
       [son, "gave", "sent"],
       [son, "one and only", "only begotten"],
     ];

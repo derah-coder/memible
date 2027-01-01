@@ -192,10 +192,82 @@ const SMALL = new Set(
   ),
 );
 
-/** They sound alike, but people swap them when they half remember, and phones hardly ever do. */
-const MIXED_UP = ["may might", "on upon", "in on"].map((line) => line.split(" "));
+/**
+ * They sound a little alike, but people swap them when they half remember, and phones hardly ever
+ * do. So these are always noticed, however alike they sound.
+ */
+const MIXED_UP = [
+  "may might",
+  "on upon",
+  "in on",
+  "shall will should would",
+  "can could",
+  "not never",
+  "no not",
+  "lord god",
+  "world earth",
+  "eternal everlasting",
+  "my your his her our their",
+  "mine yours his hers ours theirs",
+  "me you him her us them",
+  "i he she we they",
+  "this these that those",
+  "thing things this",
+  "with without",
+  "before after",
+  "where when there while",
+  "come go",
+  "comes goes",
+  "good great",
+  "better greater",
+  "first last",
+  "many much",
+  "more most",
+  "everyone anyone everybody",
+  "everything anything",
+  "want need",
+  "lean rely",
+  "believe rely",
+  "understanding wisdom knowledge",
+  "anger rage wrath",
+  "heart spirit",
+  "refuge rest",
+  "afraid scared frightened",
+  "sins iniquities transgressions trespasses wrongs",
+  "created made formed",
+  "kind patient",
+  "surpasses passes",
+  "saved rescued delivered healed",
+  "discouraged dismayed",
+  "ceasing stopping ending",
+  "weary tired",
+  "covered stored kept",
+  "living alive",
+  "sharper stronger",
+  "harsh hard",
+  "assurance certainty",
+  "comforted consoled",
+  "persecuted insulted",
+  "priest prophet",
+  "endure bear",
+  "submit surrender",
+  "pray praise",
+  "prayer praise",
+  "shield sword",
+  "delight desire",
+  "renews restores",
+  "renew restore",
+  "given granted",
+  "forever always",
+  "treasures riches",
+  "store save",
+  "transformed conformed changed",
+  "separate keep",
+  "straight right",
+  "mercy grace",
+].map((line) => line.split(" "));
 const isMixedUp = (heard: string, wanted: string | undefined) =>
-  heard !== wanted && MIXED_UP.some((pair) => pair.includes(heard) && pair.includes(wanted ?? ""));
+  heard !== wanted && MIXED_UP.some((some) => some.includes(heard) && some.includes(wanted ?? ""));
 
 /** How unlike two groups of words sound, or nothing when it is too much. */
 function unlike(heard: string[], wanted: string[], most = ALIKE): number | undefined {
@@ -222,6 +294,27 @@ function knownRow(verse: string, key: string): number[] {
   return row;
 }
 
+/** Words aren't alike because of an ending they share: "shines" and "burns". */
+const ENDINGS = ["ings", "ing", "ness", "tion", "es", "ed", "ly", "s"];
+function withoutEnding(heard: string, wanted: string): string[] {
+  const shared = ENDINGS.find((end) => heard.endsWith(end) && wanted.endsWith(end));
+  const size = shared?.length ?? 0;
+  const isTooShort = Math.min(heard.length, wanted.length) - size < 2;
+  return isTooShort ? [heard, wanted] : [heard, wanted].map((w) => w.slice(0, w.length - size));
+}
+
+/**
+ * For one word between right ones, where phones turn "slow" into "low" and "great" into "bread".
+ * They mostly get the first sound wrong and the vowel right, so only the vowel counts for more.
+ */
+const HALF_ALIKE = 0.5;
+const HALF_COSTS = { start: 0.2, vowel: 0.5 };
+function halfAlike(heard: string, wanted: string): boolean {
+  if (isMixedUp(heard, wanted)) return false;
+  const [a = "", b = ""] = withoutEnding(heard, wanted).map(soundOf);
+  return soundsApart(a, b, HALF_COSTS) <= HALF_ALIKE * Math.max(a.length, b.length);
+}
+
 const EXTRA = 0.8;
 const SKIP = 1;
 const SKIP_DONE = 0.01;
@@ -230,6 +323,11 @@ const OTHER_GUESS = 0.05;
 const isShort = (word: string) => SMALL.has(word) || soundOf(word).length <= 3;
 /** How close to the end other words can be taken for the ending. */
 const ENDING = 0.25;
+/**
+ * Phones swallow a "the" or an "and" that was clearly said. One in this many words is let go, as
+ * long as the words next to it are right.
+ */
+const SWALLOWED = 20;
 /** This many words that don't fit, one after another, is not the phone mishearing one. */
 const LOST = 3;
 /** And this many that do fit, one after another, means they are back in the verse. */
@@ -383,6 +481,20 @@ export function matchSpeech(
       }
     } else if (way.extra && j === end) rest.unshift(way.extra);
     j -= way.wanted;
+  }
+
+  // Single words that went wrong while those around them are right: that is mostly the phone.
+  // Only once it is over, because until then the word may still come.
+  const isRight = (j: number) => j < 0 || j >= end || /said|close/.test(parts[j]?.state ?? "");
+  let swallowed = Math.ceil(wanted.length / SWALLOWED);
+  for (let k = 0; k < end && over; k++) {
+    const part = parts[k];
+    const word = wanted[k] ?? "";
+    if (!part || isRight(k) || !isRight(k - 1) || !isRight(k + 1)) continue;
+    const isSwallowed = part.state === "missed" && SMALL.has(word) && swallowed-- > 0;
+    if (isSwallowed || (part.state === "changed" && halfAlike(part.heard, word))) {
+      parts[k] = { ...part, state: "close" };
+    }
   }
 
   const words = verse.map((word, i): HeardWord => {

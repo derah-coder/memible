@@ -153,24 +153,30 @@ const VOWELS = "aeiou";
 const isVowel = (sound: string) => VOWELS.includes(sound);
 /** Sounds made in nearly the same place in the mouth. */
 const ALIKE = new Set(
-  "bp dt gk vf zs sS SC CJ JS Tf Td Tt Ts TD Df Dd Dt Dz Dv Ds mn wv gJ sJ tC zJ".split(" "),
+  "bp dt gk vf zs sS SC CJ JS Tf Td Tt Ts TD Df Dd Dt Dz Dv Ds mn wv gJ sJ tC zJ lr".split(" "),
 );
 /** Sounds people and phones often leave out or put in. */
 const LIGHT: Record<string, number> = { h: 0.4, r: 0.4, d: 0.5, t: 0.5, y: 0.5, w: 0.6 };
+/** Phones and accents change vowels more than anything else. */
+const OTHER_VOWEL = 0.25;
 const weightOf = (sound: string) => (isVowel(sound) ? 0.4 : (LIGHT[sound] ?? 0.9));
 
-function swap(a: string, b: string): number {
+function swap(a: string, b: string, vowel = OTHER_VOWEL): number {
   if (a === b) return 0;
-  if (isVowel(a) && isVowel(b)) return 0.25;
+  if (isVowel(a) && isVowel(b)) return vowel;
   if (isVowel(a) || isVowel(b)) return 1;
   return ALIKE.has(a + b) || ALIKE.has(b + a) ? 0.35 : 1;
 }
 
-/** Starting with another sound makes it another word: "word" isn't "Lord". */
+/** Starting with another sound mostly makes it another word: "word" isn't "Lord". */
 const OTHER_START = 0.5;
 
 /** How far apart two strings of sounds are. About 1 for every sound that is clearly different. */
-export function soundsApart(a: string, b: string): number {
+export function soundsApart(
+  a: string,
+  b: string,
+  { start: otherStart = OTHER_START, vowel = OTHER_VOWEL } = {},
+): number {
   let row = [0];
   for (const sound of b) row.push((row[row.length - 1] ?? 0) + weightOf(sound));
   for (const one of a) {
@@ -180,11 +186,11 @@ export function soundsApart(a: string, b: string): number {
       next[j] = Math.min(
         (row[j] ?? 0) + weightOf(one),
         (next[j - 1] ?? 0) + weightOf(other),
-        (row[j - 1] ?? 0) + swap(one, other),
+        (row[j - 1] ?? 0) + swap(one, other, vowel),
       );
     }
     row = next;
   }
   const start = swap(a[0] ?? "", b[0] ?? "");
-  return (row[b.length] ?? 0) + (start === 1 && !isVowel(a[0] ?? "") ? OTHER_START : 0);
+  return (row[b.length] ?? 0) + (start === 1 && !isVowel(a[0] ?? "") ? otherStart : 0);
 }

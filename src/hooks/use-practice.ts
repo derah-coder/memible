@@ -124,6 +124,7 @@ export function usePractice(options: Options) {
     quiet();
     hushSounds();
     listener.current ??= new Listener({
+      on: () => dispatch({ type: "hears" }),
       heard: (text) => {
         dispatch({ type: "heard", text });
         clearTimeout(settle.current);

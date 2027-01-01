@@ -34,6 +34,8 @@ export type Practice = {
   /** What to do, until something has been said. */
   task: string;
   phase: Phase;
+  /** The microphone is really on. Until then it only says "Get ready". */
+  hears: boolean;
   /** Words done so far. */
   said: number;
   /** Something has been said or typed, so the level stays put. */
@@ -65,6 +67,7 @@ export type Action =
   | { type: "level"; level: Level }
   | { type: "ask" }
   | { type: "listen" }
+  | { type: "hears" }
   | { type: "pause" }
   | { type: "heard"; text: string | Heard }
   | { type: "finished"; text: string | Heard }
@@ -105,6 +108,7 @@ export function startPractice(
     hidden: coveredBy(verse, how, known),
     task: TASK[how],
     phase: way === "check" ? "checking" : "ready",
+    hears: false,
     said: 0,
     begun: false,
     given: [],
@@ -287,7 +291,9 @@ export function practise(state: Practice, action: Action): Practice {
     case "ask":
       return { ...state, phase: "asking" };
     case "listen":
-      return { ...state, phase: "listening", trouble: undefined };
+      return { ...state, phase: "listening", hears: false, trouble: undefined };
+    case "hears":
+      return state.phase === "listening" ? { ...state, hears: true } : state;
     case "pause":
       return { ...state, phase: "ready", trouble: undefined };
     case "heard": {
